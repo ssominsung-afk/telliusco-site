@@ -21,7 +21,6 @@ function doPost(e) {
       var blob = Utilities.newBlob(Utilities.base64Decode(p.resume_data), p.resume_mimetype || 'application/octet-stream', p.resume_filename || 'resume');
       var folder = getOrCreateFolder(DRIVE_FOLDER_NAME);
       var file = folder.createFile(blob);
-      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
       resumeUrl = file.getUrl();
     }
     var row;
