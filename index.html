@@ -947,7 +947,13 @@
       fd.delete('resume'); // file is sent as base64 in resume_data instead (reliable through Apps Script)
       if (extra) { for (var k in extra) fd.append(k, extra[k]); }
       fetch(LEAD_ENDPOINT, { method: 'POST', body: fd })
-        .then(function () {
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function (result) {
+          // Apps Script answers HTTP 200 even when it fails, so only {ok: true} confirms the lead was saved
+          if (!result || result.ok !== true) throw new Error('Lead endpoint did not confirm the inquiry');
           if (window.gtag) gtag('event', 'generate_lead', { method: 'telliusco_inquiry_form' });
           btn.style.display = 'none';
           if (note) note.hidden = false;
@@ -964,7 +970,7 @@
       if (f.size > 5 * 1024 * 1024) {
         btn.disabled = false;
         btn.textContent = t('form.submit');
-        alert(t('form.err.send'));
+        alert(t('form.err.resume.size'));
         return;
       }
       readFileAsBase64(f).then(function (b64) {
