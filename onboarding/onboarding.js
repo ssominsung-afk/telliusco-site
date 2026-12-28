@@ -114,8 +114,8 @@
       p('Clock in and out daily as required by the worksite. Time clock records must match the attendance report. Overtime must be approved and supported by the worksite management.',
         'Marque su entrada y salida todos los días según lo requiera el lugar de trabajo. Los registros del reloj deben coincidir con el informe de asistencia. Las horas extras deben ser aprobadas y respaldadas por la gerencia del lugar de trabajo.'),
       h('T-Shirts', 'Camisetas'),
-      p('Upon hire, you will be given two Telliusco shirts to wear to work. Additional shirts are $10 each. If you stop working during 4 weeks, $25 may be deducted for shirts.',
-        'Al ser contratado(a), recibirá dos camisetas de Telliusco para usar en el trabajo. Las camisetas adicionales cuestan $10 cada una. Si deja de trabajar durante las 4 semanas, se pueden descontar $25 por las camisetas.'),
+      p('Upon hire, you will receive two Telliusco shirts to wear to work. Additional shirts are $10 each. If you stop working within the first 4 weeks, up to $50 may be deducted for company gear (such as shirts, hats, and a safety vest).',
+        'Al ser contratado(a), recibirá dos camisetas de Telliusco para usar en el trabajo. Las camisetas adicionales cuestan $10 cada una. Si deja de trabajar dentro de las primeras 4 semanas, se pueden descontar hasta $50 por artículos de la empresa (como camisetas, gorras y un chaleco de seguridad).'),
       p('By signing below, I understand and agree to the Telliusco staffing shirt policy and general worksite policies.',
         'Al firmar abajo, entiendo y acepto la política de camisetas de Telliusco y las políticas generales del lugar de trabajo.'),
       sign('sign_policy')
