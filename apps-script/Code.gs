@@ -12,7 +12,9 @@ var EMPLOYER_PREFIXES = ['Employer', '고용주', 'Empleador'];
 // The spreadsheet is created on the first submission.
 var ONBOARDING_FILE_NAME = 'Telliusco Onboarding Forms (Confidential)';
 var ONBOARDING_FIELDS = [
-  ['full_name', 'Full Name'],
+  ['first_name', 'First Name'],
+  ['middle_name', 'Middle Name'],
+  ['last_name', 'Last Name'],
   ['phone', 'Phone'],
   ['email', 'Email'],
   ['position', 'Position Applied For'],
@@ -199,7 +201,8 @@ function doPost(e) {
 }
 
 function saveOnboarding(p) {
-  if (!p.full_name || !p.phone || !p.sign_certification) throw new Error('Missing required onboarding fields');
+  if (!p.first_name || !p.last_name || !p.phone || !p.sign_certification) throw new Error('Missing required onboarding fields');
+  var fullName = [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(' ');
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -215,9 +218,9 @@ function saveOnboarding(p) {
 
   try {
     // Personal answers stay in the sheet; the email only says who submitted
-    MailApp.sendEmail(NOTIFY_EMAIL, 'New Onboarding Packet: ' + String(p.full_name).slice(0, 100).replace(/[\r\n]+/g, ' '),
+    MailApp.sendEmail(NOTIFY_EMAIL, 'New Onboarding Packet: ' + fullName.slice(0, 100).replace(/[\r\n]+/g, ' '),
       'A new-hire packet was submitted at telliusco.com/onboarding.\n\n'
-      + 'Name: ' + p.full_name + '\nPhone: ' + p.phone + '\nPosition: ' + (p.position || '')
+      + 'Name: ' + fullName + '\nPhone: ' + p.phone + '\nPosition: ' + (p.position || '')
       + '\n\nOpen the sheet: ' + fileUrl);
   } catch (mailErr) {
     console.error('Onboarding packet saved but notification email failed: ' + mailErr);

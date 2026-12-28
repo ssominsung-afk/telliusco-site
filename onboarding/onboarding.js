@@ -67,7 +67,9 @@
       ], { stack: true })
     ] },
     { title: ['Applicant Information', 'Información del solicitante'], items: [
-      f('full_name', 'Full Name', 'Nombre completo', req({ auto: 'name' })),
+      row(f('first_name', 'First Name', 'Nombre', req({ auto: 'given-name' })),
+        f('middle_name', 'Middle Name (if any)', 'Segundo nombre (si tiene)', { auto: 'additional-name' }),
+        f('last_name', 'Last Name', 'Apellido(s)', req({ auto: 'family-name' }))),
       f('address', 'Address', 'Dirección', req({ auto: 'street-address' })),
       row(f('city', 'City', 'Ciudad', req({ auto: 'address-level2' })), f('state', 'State', 'Estado', req({ auto: 'address-level1' })),
         f('zip', 'ZIP', 'Código postal', req({ auto: 'postal-code', mode: 'numeric' }))),
