@@ -128,7 +128,7 @@
       row(f('emergency_phone', 'Primary Phone', 'Teléfono principal', req({ type: 'tel' })), f('emergency_phone_alt', 'Alternate Phone', 'Teléfono alternativo', { type: 'tel' }))
     ] },
     { title: ['Direct Deposit Authorization', 'Autorización de depósito directo'], items: [
-      pick('pay_method', 'How do you receive payroll?', '¿Cómo recibe su pago?', [['Check', 'Cheque'], ['Bank Deposit', 'Depósito bancario']], REQ),
+      pick('pay_method', 'How do you receive payroll?', '¿Cómo recibe su pago?', [['Check', 'Cheque'], ['Bank Deposit', 'Depósito bancario']], req({ initial: 'Bank Deposit' })),
       { kind: 'group', showIf: ['pay_method', 'Bank Deposit'], items: [
         row(f('bank_name', 'Bank Name', 'Nombre del banco', REQ), pick('account_type', 'Account Type', 'Tipo de cuenta', [['Checking', 'Corriente'], ['Saving', 'Ahorros']], REQ)),
         row(f('routing_number', 'Routing Number', 'Número de ruta (routing)', req({ mode: 'numeric', pattern: '[0-9]{9}', hint: ['9 digits', '9 dígitos'] })),
@@ -223,7 +223,8 @@
       var opts = el('div', 'ob-opts' + (item.stack ? ' stack' : ''), box);
       item.options.forEach(function (o) {
         // option = [saved value, Spanish text, English text if it differs from the saved value]
-        check(opts, item.kind === 'radio' ? 'radio' : 'checkbox', item.name, o[0], [o[2] || o[0], o[1]], item.kind === 'radio' && item.required);
+        var c = check(opts, item.kind === 'radio' ? 'radio' : 'checkbox', item.name, o[0], [o[2] || o[0], o[1]], item.kind === 'radio' && item.required);
+        if (o[0] === item.initial) c.checked = true;
       });
     } else if (item.kind === 'sign') {
       box = el('div', 'ob-sign', parent);
