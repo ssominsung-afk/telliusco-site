@@ -20,6 +20,19 @@
   var REFERENCE_RELATIONS = [['Supervisor/Manager', 'Supervisor(a)/Gerente'], ['Coworker', 'Compañero(a) de trabajo'], ['Employer', 'Empleador(a)'],
     ['Client', 'Cliente'], ['Teacher/Trainer', 'Maestro(a)/Instructor(a)'], ['Other', 'Otro']];
 
+  // Saved as the two-letter code
+  var STATES = ('Alabama AL,Alaska AK,Arizona AZ,Arkansas AR,California CA,Colorado CO,Connecticut CT,' +
+    'Delaware DE,District of Columbia DC,Florida FL,Georgia GA,Hawaii HI,Idaho ID,Illinois IL,' +
+    'Indiana IN,Iowa IA,Kansas KS,Kentucky KY,Louisiana LA,Maine ME,Maryland MD,' +
+    'Massachusetts MA,Michigan MI,Minnesota MN,Mississippi MS,Missouri MO,Montana MT,Nebraska NE,' +
+    'Nevada NV,New Hampshire NH,New Jersey NJ,New Mexico NM,New York NY,North Carolina NC,North Dakota ND,' +
+    'Ohio OH,Oklahoma OK,Oregon OR,Pennsylvania PA,Puerto Rico PR,Rhode Island RI,South Carolina SC,' +
+    'South Dakota SD,Tennessee TN,Texas TX,Utah UT,Vermont VT,Virginia VA,Washington WA,' +
+    'West Virginia WV,Wisconsin WI,Wyoming WY').split(',').map(function (s) {
+    var name = s.slice(0, -3);
+    return [s.slice(-2), name, name];
+  });
+
   // Builders. Text is always [English, Spanish]; saved option values are always English.
   function f(name, en, es, o) { return Object.assign({ kind: 'input', type: 'text', name: name, label: [en, es] }, o); }
   function area(name, en, es, o) { return f(name, en, es, Object.assign({ kind: 'area' }, o)); }
@@ -84,7 +97,7 @@
         f('middle_name', 'Middle Name (if any)', 'Segundo nombre (si tiene)', { auto: 'additional-name' }),
         f('last_name', 'Last Name', 'Apellido(s)', req({ auto: 'family-name' }))),
       f('address', 'Address', 'Dirección', req({ auto: 'street-address' })),
-      row(f('city', 'City', 'Ciudad', req({ auto: 'address-level2' })), f('state', 'State', 'Estado', req({ auto: 'address-level1' })),
+      row(f('city', 'City', 'Ciudad', req({ auto: 'address-level2' })), drop('state', 'State', 'Estado', STATES, req({ auto: 'address-level1' })),
         f('zip', 'ZIP', 'Código postal', req({ auto: 'postal-code', mode: 'numeric' }))),
       row(f('phone', 'Phone', 'Teléfono', req({ type: 'tel', auto: 'tel' })), f('email', 'Email', 'Correo electrónico', { type: 'email', auto: 'email' })),
       row(f('date_available', 'Date Available', 'Fecha disponible', req({ type: 'date' })), drop('position', 'Position Applied For', 'Puesto que solicita', [
@@ -243,6 +256,7 @@
   function select(parent, item, placeholder, options) {
     var s = el('select', '', parent);
     s.name = item.name; s.required = !!item.required;
+    if (item.auto) s.autocomplete = item.auto;
     if (item.kind === 'monthyear') s.setAttribute('aria-label', placeholder.join(' / '));
     say(el('option', '', s), placeholder).value = '';
     options.forEach(function (o) { say(el('option', '', s), [o[2] || o[0], o[1]]).value = o[0]; });
