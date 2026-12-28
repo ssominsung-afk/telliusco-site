@@ -106,15 +106,14 @@ var ONBOARDING_FIELDS = [
   ['factory_experience', 'Factory Experience'],
   ['understands_plant', 'Understands Plant Environment'],
   ['sign_prescreening', 'Signature: Pre-Screening'],
-  ['is_contractor', '1099 Contractor'],
   ['contract_start', 'Contract Start'],
   ['contract_end', 'Contract Finish'],
   ['contract_mail_name', '1099 Mail Name'],
   ['contract_mail_address', '1099 Mail Address'],
   ['contract_mail_city', '1099 Mail City/State/ZIP'],
   ['contract_mail_phone', '1099 Mail Phone'],
-  ['contract_tax_id', '1099 Federal Tax ID'],
   ['sign_contract', 'Signature: Contractor'],
+  ['hire_type', 'Hire Type'],
   ['staff_name', 'Checked By (Staff)'],
   ['identity_checked', 'Offer Accepted and Identity Checked'],
   ['doc1_type', 'I-9 Document 1'],
@@ -152,17 +151,32 @@ var ONBOARDING_FIELDS = [
   ['w4_extra', 'W-4 4(c) Extra Withholding'],
   ['w4_exempt', 'W-4 Exempt'],
   ['sign_w4', 'Signature: W-4'],
+  ['us_person', 'W-9 U.S. Person'],
+  ['w9_name', 'W-9 Line 1 Name'],
+  ['w9_business', 'W-9 Line 2 Business Name'],
+  ['w9_class', 'W-9 Line 3a Classification'],
+  ['w9_llc', 'W-9 LLC Code'],
+  ['w9_other', 'W-9 Other Classification'],
+  ['w9_foreign_partners', 'W-9 Line 3b Foreign Partners'],
+  ['w9_exempt_payee', 'W-9 Exempt Payee Code'],
+  ['w9_fatca', 'W-9 FATCA Code'],
+  ['w9_accounts', 'W-9 Line 7 Accounts'],
+  ['w9_tin', 'W-9 TIN Type'],
+  ['w9_ssn', 'W-9 SSN/ITIN'],
+  ['w9_ein', 'W-9 EIN'],
+  ['w9_backup', 'W-9 Item 2 Crossed Out'],
+  ['sign_w9', 'Signature: W-9'],
   ['lang', 'Language'],
   ['form_version', 'Form Version'],
   ['user_agent', 'Browser']
 ];
 // Filled by the script. Titles must stay as they are, because rows are found and updated by them; columns may be moved or added
 var ONBOARDING_START_COLUMNS = ['Submitted', 'Last Updated', 'Stage', 'Staff Code', 'Code Valid Until', 'Person Folder'];
-var ONBOARDING_FILE_COLUMNS = ['W-4 PDF', 'State Form PDF', 'State Must Review', 'Document Photos'];
+var ONBOARDING_FILE_COLUMNS = ['W-4 PDF', 'State Form PDF', 'W-9 PDF', 'Tax Follow-Up', 'Document Photos'];
 var ONBOARDING_CODE_DAYS = 60;
 // Answers from step 1, kept when step 2 or the tax forms are saved later
 var ONBOARDING_STEP1 = /^(position|date_available|email|work_authorized|felony|hs_|college_|training_|emp\d|ref\d|background_consent|sign_certification|heard_from|forced_|has_ride|factory_|understands_|sign_prescreening)/;
-var ONBOARDING_TAX = /^(work_state|ga4_|al4_|w4_|sign_ga4|sign_al4|sign_w4)/;
+var ONBOARDING_TAX = /^(work_state|ga4_|al4_|w4_|w9_|us_person|sign_ga4|sign_al4|sign_w4|sign_w9)/;
 var ONBOARDING_FOLDER_NAME = 'Telliusco Onboarding Documents (Confidential)';
 var ONBOARDING_OLD_FOLDER_NAME = 'OLD VERSIONS - DO NOT USE';
 // Left blank for HR to fill in on the sheet
@@ -262,7 +276,7 @@ function lookupOnboarding(p) {
   ONBOARDING_FIELDS.forEach(function (f) {
     if (/^(first_name|middle_name|last_name|address|city|state|zip|phone)$/.test(f[0])) person[f[0]] = String(found.get(f[1]));
   });
-  return onboardingReply({ok: true, hired: found.get('Stage') === 'Hired', person: person});
+  return onboardingReply({ok: true, hired: found.get('Stage') === 'Hired', hire_type: found.get('Hire Type'), person: person});
 }
 
 function findByCode(sheet, code) {
@@ -296,10 +310,15 @@ function saveOnboarding(p) {
   var type = p.submission_type;
   var needed = {
     'Application only': ['sign_certification'],
-    'Full packet': ['sign_certification', 'ssn', 'sign_policy', 'staff_name'],
-    'Hire forms only': ['code', 'ssn', 'sign_policy', 'staff_name'],
-    'Tax forms only': ['code', 'ssn', 'sign_w4', 'staff_name']
+    'Full packet': ['sign_certification', 'hire_type', 'staff_name'],
+    'Hire forms only': ['code', 'hire_type', 'staff_name'],
+    'Tax forms only': ['code', 'hire_type', 'staff_name']
   }[type];
+  var contractor = p.hire_type === '1099 contractor';
+  if (needed && type !== 'Application only') {
+    needed = needed.concat(contractor ? (p.us_person === 'No' ? [] : ['sign_w9']) : ['ssn', 'sign_w4']);
+    if (type !== 'Tax forms only') needed.push(contractor ? 'sign_contract' : 'sign_policy');
+  }
   if (!needed || ['first_name', 'last_name', 'phone'].concat(needed).some(function (k) { return !p[k]; })) throw new Error('Missing required onboarding fields');
   var fullName = [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(' ');
   var taxOnly = type === 'Tax forms only';
@@ -313,6 +332,7 @@ function saveOnboarding(p) {
     var fileUrl = ss.getUrl();
     var found = later ? findByCode(sheet, p.code) : null;
     if (later && !found) throw new Error('Code not found or expired');
+    if (taxOnly && found.get('Hire Type') !== p.hire_type) throw new Error('Hire type does not match');
 
     var now = new Date(), until = new Date();
     until.setDate(until.getDate() + ONBOARDING_CODE_DAYS);
@@ -328,13 +348,15 @@ function saveOnboarding(p) {
     if (type !== 'Application only') {
       var folder = personFolder(found && found.get('Person Folder'), fullName);
       set['Person Folder'] = folder.getUrl();
-      // work_state is only sent when the tax forms were filled in, so not for 1099 contractors
+      // Employees have a W-4 and a state form, 1099 contractors a W-9
       var stateForm = {Georgia: 'Georgia G-4', Alabama: 'Alabama A-4'}[p.work_state];
       set['W-4 PDF'] = p.work_state ? saveTaxForm(folder, p.w4_pdf, fullName + ' - W-4') : '';
       set['State Form PDF'] = stateForm ? saveTaxForm(folder, p.state_pdf, fullName + ' - ' + stateForm) : '';
       // The states ask employers to send these in or call: G-4 exempt or over 14 allowances, A-4 with 8 or more dependents
-      set['State Must Review'] = p.work_state === 'Georgia' && (p.ga4_exempt_a || p.ga4_exempt_b || Number(p.ga4_total) > 14) ? 'Mail G-4 to Georgia DOR'
-        : p.work_state === 'Alabama' && Number(p.al4_dependents) >= 8 ? 'Verify A-4 with Alabama DOR' : '';
+      set['W-9 PDF'] = p.sign_w9 ? saveTaxForm(folder, p.w9_pdf, fullName + ' - W-9') : contractor ? 'Not a U.S. person: get Form W-8BEN' : '';
+      set['Tax Follow-Up'] = p.work_state === 'Georgia' && (p.ga4_exempt_a || p.ga4_exempt_b || Number(p.ga4_total) > 14) ? 'Mail G-4 to Georgia DOR'
+        : p.work_state === 'Alabama' && Number(p.al4_dependents) >= 8 ? 'Verify A-4 with Alabama DOR'
+        : p.w9_backup || p.w9_tin === 'Applied For' ? 'Ask the tax adviser about backup withholding' : '';
       if (!taxOnly) {
         var photos = [];
         [1, 2].forEach(function (n) {
@@ -345,7 +367,7 @@ function saveOnboarding(p) {
         });
         set['Document Photos'] = photos.join('\n');
       }
-      if (found) ['W-4 PDF', 'State Form PDF'].concat(taxOnly ? [] : ['Document Photos']).forEach(function (title) { retireFiles(folder, found.get(title)); });
+      if (found) ['W-4 PDF', 'State Form PDF', 'W-9 PDF'].concat(taxOnly ? [] : ['Document Photos']).forEach(function (title) { retireFiles(folder, found.get(title)); });
     }
 
     if (found) {
@@ -356,8 +378,8 @@ function saveOnboarding(p) {
     } else {
       sheet.appendRow(sheet.getDataRange().getValues()[0].map(function (title) { return title in set ? set[title] : ''; }));
     }
-    // Every submission is logged: the IRS expects a record of who submitted an electronic W-4 and when
-    ss.getSheetByName('History').appendRow([now, asPlainText(fullName), type, asPlainText(p.staff_name), asPlainText(p.sign_w4), asPlainText(p.user_agent)]);
+    // Every submission is logged: the IRS expects a record of who submitted an electronic W-4 or W-9 and when
+    ss.getSheetByName('History').appendRow([now, asPlainText(fullName), type, asPlainText(p.staff_name), asPlainText(p.sign_w4 || p.sign_w9), asPlainText(p.user_agent)]);
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
@@ -369,7 +391,7 @@ function saveOnboarding(p) {
       'Submitted at telliusco.com/onboarding.\n\n'
       + 'Name: ' + fullName + '\nPhone: ' + p.phone + '\nPosition: ' + (p.position_other || p.position || '')
       + '\n\nOpen the sheet: ' + fileUrl
-      + '\n\nTo open the hire forms or redo the tax forms, type the Staff Code from this person\'s row at the top of the form.');
+      + '\n\nTo open the hire forms or redo the tax forms (W-4 or W-9), type the Staff Code from this person\'s row at the top of the form.');
   } catch (mailErr) {
     console.error('Onboarding saved but notification email failed: ' + mailErr);
   }
@@ -384,7 +406,7 @@ function getOrCreateOnboardingFile() {
   var sheet = ss.getSheets()[0];
   sheet.appendRow(ONBOARDING_START_COLUMNS.concat(ONBOARDING_FIELDS.map(function (f) { return f[1]; }), ONBOARDING_FILE_COLUMNS, ONBOARDING_HR_COLUMNS));
   sheet.setFrozenRows(1);
-  ss.insertSheet('History').appendRow(['Time', 'Name', 'Submission', 'Checked By (Staff)', 'W-4 Signature', 'Browser']);
+  ss.insertSheet('History').appendRow(['Time', 'Name', 'Submission', 'Checked By (Staff)', 'W-4/W-9 Signature', 'Browser']);
   props.setProperty('ONBOARDING_SPREADSHEET_ID', ss.getId());
   return ss;
 }

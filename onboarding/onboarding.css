@@ -53,3 +53,4 @@
 #ob-resume summary { cursor: pointer; font-weight: 700; color: var(--green); }
 #ob-resume > * + * { margin-top: 0.7rem; }
 #ob-resume .btn { border: 1px solid var(--green); background: var(--white); color: var(--green); }
+.ob-jurat { white-space: pre-line; }

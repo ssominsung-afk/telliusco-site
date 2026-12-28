@@ -130,11 +130,14 @@
     ];
   }
 
-  // Also the identity check that the IRS expects behind an electronically signed W-4
+  // Sections marked only: EMPLOYEE or CONTRACTOR follow the staff member's choice
+  var EMPLOYEE = 'W-2 employee', CONTRACTOR = '1099 contractor';
+  // Also the identity check that the IRS expects behind an electronically signed W-4 or W-9
   function staffCheck() {
     return [
+      pick('hire_type', 'How is this person hired?', '¿Cómo se contrata a esta persona?', [[EMPLOYEE, 'Empleado(a) W-2'], [CONTRACTOR, 'Contratista independiente 1099']], REQ),
       f('staff_name', 'Staff member’s name', 'Nombre del miembro del personal', REQ),
-      { kind: 'single', name: 'identity_checked', required: true, label: ['I confirm that this person accepted a job offer and is who they say they are.', 'Confirmo que esta persona aceptó una oferta de trabajo y es quien dice ser.'] }
+      { kind: 'single', name: 'identity_checked', required: true, label: ['I confirm that this person accepted our offer and is who they say they are.', 'Confirmo que esta persona aceptó nuestra oferta y es quien dice ser.'] }
     ];
   }
 
@@ -199,19 +202,15 @@
       group({ showIf: ['stage', 'Offer accepted'], plain: true }, staffCheck())
     ] },
     // Step 2, the hire forms: only after the person accepts an offer (EEOC and I-9 rules)
-    { hire: true, title: ['Welcome Checklist', 'Lista de bienvenida'], items: [
+    { hire: true, only: EMPLOYEE, title: ['Welcome Checklist', 'Lista de bienvenida'], items: [
       many('documents_ready', 'Check the documents you already have ready. HR will complete the rest with you.', 'Marque los documentos que ya tiene listos. Recursos Humanos completará los demás con usted.', [
         ['Resume', 'Currículum (si corresponde)', 'Resume (if applicable)'],
         ['I-9 Documents', 'Documentos para el I-9 (usted elige cuáles)', 'Documents for the I-9 (you choose which ones)'],
-        ['W-9', 'Solicitud de número de identificación del contribuyente y certificación (W-9)', 'Request for Taxpayer Identification Number and Certification (W-9)'],
         ['Background Check Authorization', 'Autorización de verificación de antecedentes', 'Background Check Authorization Form']
       ], { stack: true })
     ] },
-    { hire: true, title: ['Social Security and Citizenship', 'Seguro Social y ciudadanía'], items: [
-      ssn(),
-      yn('us_citizen', 'Are you a citizen of the United States?', '¿Es ciudadano(a) de los Estados Unidos?', REQ)
-    ] },
-    { hire: true, title: ['Drug Screen Release Form', 'Autorización para pruebas de drogas'], items: [
+    { hire: true, tax: true, only: EMPLOYEE, title: ['Social Security', 'Seguro Social'], items: [ssn()] },
+    { hire: true, only: EMPLOYEE, title: ['Drug Screen Release Form', 'Autorización para pruebas de drogas'], items: [
       p('The possession of alcohol, unauthorized or illegal drugs, or the misuse of drugs or alcohol on company premises or while on company business is prohibited and may constitute grounds for termination. Any employee who reports to work unfit to work or under the influence of drugs or alcohol may be subject to termination. Reasonable searches may be conducted, and cooperation is a condition of employment. Telliusco may perform random or for-cause drug/alcohol screenings. Positive results or refusal to test may result in termination.',
         'La posesión de alcohol, de drogas ilegales o no autorizadas, o el uso indebido de drogas o alcohol en las instalaciones de la empresa o durante actividades de la empresa está prohibido y puede ser motivo de terminación. Todo empleado que se presente a trabajar no apto para trabajar o bajo la influencia de drogas o alcohol puede ser despedido. Se pueden realizar registros razonables, y la cooperación es una condición de empleo. Telliusco puede realizar pruebas de drogas o alcohol al azar o por causa justificada. Los resultados positivos o la negativa a hacerse la prueba pueden resultar en la terminación del empleo.'),
       many('drug_screen_types', 'I understand I may be subject to drug/alcohol screening for:', 'Entiendo que puedo estar sujeto(a) a pruebas de drogas/alcohol por:', [
@@ -220,7 +219,7 @@
       ]),
       sign('sign_drug_screen')
     ] },
-    { hire: true, title: ['Company Policy Agreement', 'Acuerdo de políticas de la empresa'], items: [
+    { hire: true, only: EMPLOYEE, title: ['Company Policy Agreement', 'Acuerdo de políticas de la empresa'], items: [
       h('Cell Phones', 'Teléfonos celulares'),
       p('No cell phones during working hours. If it is an emergency, go to the break area and take care of your business.',
         'No se permite el uso de teléfonos celulares durante las horas de trabajo. Si es una emergencia, vaya al área de descanso para atenderla.'),
@@ -238,7 +237,7 @@
       sign('sign_policy')
     ] },
     { hire: true, title: ['Emergency Contact Information', 'Contacto de emergencia'], items: [
-      f('date_of_birth', 'Your Date of Birth', 'Su fecha de nacimiento', req({ type: 'date', auto: 'bday' })),
+      group({ showIf: ['hire_type', EMPLOYEE], plain: true }, [f('date_of_birth', 'Your Date of Birth', 'Su fecha de nacimiento', req({ type: 'date', auto: 'bday' }))]),
       row(f('emergency_name', 'Emergency Contact Name', 'Nombre del contacto de emergencia', REQ), drop('emergency_relationship', 'Relationship', 'Relación', FAMILY_RELATIONS, REQ)),
       row(f('emergency_phone', 'Primary Phone', 'Teléfono principal', req({ type: 'tel' })), f('emergency_phone_alt', 'Alternate Phone', 'Teléfono alternativo', { type: 'tel' }))
     ] },
@@ -253,34 +252,31 @@
         sign('sign_deposit')
       ] }
     ] },
-    { hire: true, title: ['Contract Labor Agreement (Optional – 1099)', 'Acuerdo de trabajo por contrato (opcional – 1099)'], items: [
-      { kind: 'single', name: 'is_contractor', label: ['HR told me I will work as a 1099 independent contractor', 'Recursos Humanos me informó que trabajaré como contratista independiente (1099)'] },
-      { kind: 'group', showIf: ['is_contractor', 'Yes'], items: [
-        p('I agree that I am engaging in independent contract labor and I am responsible for all taxes on any income received from Telliusco. I understand that I am not entitled to employee benefits from Telliusco. I am responsible for my own insurance as applicable. I hold Telliusco harmless for accidents, injuries, or illness that may occur while I am working under this contract agreement. I understand that Telliusco will issue a 1099 form to me at year-end, if applicable.',
-          'Acepto que realizo trabajo por contrato independiente y que soy responsable de todos los impuestos sobre cualquier ingreso recibido de Telliusco. Entiendo que no tengo derecho a beneficios de empleado de Telliusco. Soy responsable de mi propio seguro, según corresponda. Eximo a Telliusco de responsabilidad por accidentes, lesiones o enfermedades que puedan ocurrir mientras trabajo bajo este acuerdo. Entiendo que Telliusco me emitirá un formulario 1099 al final del año, si corresponde.'),
-        row(f('contract_start', 'Length of Service – Start Date', 'Duración del servicio – Fecha de inicio', req({ type: 'date' })), f('contract_end', 'Finish Date', 'Fecha de finalización', { type: 'date' })),
-        h('1099 Mailing Address', 'Dirección postal para el 1099'),
-        p('Leave blank if it is the same as your address above.', 'Déjelo en blanco si es la misma dirección de arriba.'),
-        f('contract_mail_name', 'Name', 'Nombre'),
-        row(f('contract_mail_address', 'Address', 'Dirección'), f('contract_mail_city', 'City/State/ZIP', 'Ciudad/Estado/Código postal')),
-        f('contract_mail_phone', 'Phone', 'Teléfono', { type: 'tel' }),
-        f('contract_tax_id', 'Federal Tax ID (leave blank to use your SSN)', 'Número de identificación fiscal federal (déjelo en blanco para usar su Seguro Social)', { mode: 'numeric', pattern: '[0-9]{2}-?[0-9]{7}|' + SSN }),
-        sign('sign_contract')
-      ] }
+    { hire: true, only: CONTRACTOR, title: ['Contract Labor Agreement (1099)', 'Acuerdo de trabajo por contrato (1099)'], items: [
+      p('I agree that I am engaging in independent contract labor and I am responsible for all taxes on any income received from Telliusco. I understand that I am not entitled to employee benefits from Telliusco. I am responsible for my own insurance as applicable. I hold Telliusco harmless for accidents, injuries, or illness that may occur while I am working under this contract agreement. I understand that Telliusco will issue a 1099 form to me at year-end, if applicable.',
+        'Acepto que realizo trabajo por contrato independiente y que soy responsable de todos los impuestos sobre cualquier ingreso recibido de Telliusco. Entiendo que no tengo derecho a beneficios de empleado de Telliusco. Soy responsable de mi propio seguro, según corresponda. Eximo a Telliusco de responsabilidad por accidentes, lesiones o enfermedades que puedan ocurrir mientras trabajo bajo este acuerdo. Entiendo que Telliusco me emitirá un formulario 1099 al final del año, si corresponde.'),
+      row(f('contract_start', 'Length of Service – Start Date', 'Duración del servicio – Fecha de inicio', req({ type: 'date' })), f('contract_end', 'Finish Date', 'Fecha de finalización', { type: 'date' })),
+      h('1099 Mailing Address', 'Dirección postal para el 1099'),
+      p('Leave blank if it is the same as your address above.', 'Déjelo en blanco si es la misma dirección de arriba.'),
+      f('contract_mail_name', 'Name', 'Nombre'),
+      row(f('contract_mail_address', 'Address', 'Dirección'), f('contract_mail_city', 'City/State/ZIP', 'Ciudad/Estado/Código postal')),
+      f('contract_mail_phone', 'Phone', 'Teléfono', { type: 'tel' }),
+      sign('sign_contract')
     ] },
-    { hire: true, title: ['Form I-9, Employment Eligibility Verification', 'Formulario I-9, Verificación de elegibilidad de empleo'], hideIf: ['is_contractor', 'Yes'], items: [
+    { hire: true, title: ['Form I-9, Employment Eligibility Verification', 'Formulario I-9, Verificación de elegibilidad de empleo'], only: EMPLOYEE, items: [
+      yn('us_citizen', 'Are you a citizen of the United States?', '¿Es ciudadano(a) de los Estados Unidos?', REQ),
       p('You complete the I-9 on the U.S. government’s E-Verify+ website, not on this page. After you accept the job, HR starts your case and E-Verify sends a link to the email address you entered above.',
         'El I-9 se completa en el sitio E-Verify+ del gobierno de los EE. UU., no en esta página. Después de que acepte el empleo, Recursos Humanos inicia su caso y E-Verify envía un enlace al correo electrónico que escribió arriba.'),
       p('Finish your part no later than your first day of work. You choose which acceptable documents to use, and HR will examine them within 3 business days of your first day.',
         'Termine su parte a más tardar su primer día de trabajo. Usted elige qué documentos aceptables usar, y Recursos Humanos los examinará dentro de los 3 días hábiles posteriores a su primer día.')
     ] },
-    { hire: true, title: ['Photos of Your I-9 Documents', 'Fotos de sus documentos para el I-9'], hideIf: ['is_contractor', 'Yes'], items: [
+    { hire: true, title: ['Photos of Your I-9 Documents', 'Fotos de sus documentos para el I-9'], only: EMPLOYEE, items: [
       p('You choose which documents to show: either one from List A (such as a U.S. passport or Permanent Resident Card), or one from List B (such as a driver’s license) plus one from List C (such as a Social Security card). HR cannot ask for a specific one.',
         'Usted elige qué documentos mostrar: uno de la Lista A (como un pasaporte de los EE. UU. o una tarjeta de residente permanente), o uno de la Lista B (como una licencia de conducir) más uno de la Lista C (como una tarjeta de Seguro Social). Recursos Humanos no puede pedirle uno en particular.'),
       links(['https://www.uscis.gov/i-9-central/form-i-9-acceptable-documents', 'All acceptable documents (USCIS)', 'Todos los documentos aceptables (USCIS)']),
       p('Bring the originals too. HR must see them in person; a photo does not replace them.', 'Traiga también los originales. Recursos Humanos debe verlos en persona; la foto no los reemplaza.')
     ].concat(documentPhotos(1), documentPhotos(2)) },
-    { hire: true, title: ['State Tax Withholding', 'Retención de impuestos estatales'], tax: true, hideIf: ['is_contractor', 'Yes'], items: [
+    { hire: true, title: ['State Tax Withholding', 'Retención de impuestos estatales'], tax: true, only: EMPLOYEE, items: [
       pick('work_state', 'Which state will you work in?', '¿En qué estado va a trabajar?', [['Georgia', 'Georgia'], ['Alabama', 'Alabama'], ['Other', 'Otro']], REQ),
       p('The state where you work decides the form, not the state where you live. Ask HR if you are not sure.',
         'El formulario depende del estado donde trabaja, no del estado donde vive. Pregunte a Recursos Humanos si no está seguro(a).'),
@@ -348,7 +344,7 @@
       ])
     ] },
     // IRS Pub. 15-T: keep the W-4 wording exact, nothing hidden behind toggles, and its signature the last entry of the whole packet
-    { hire: true, title: ['Form W-4 (2027), Employee’s Withholding Certificate', 'Formulario W-4 (2027), Certificado de Retenciones del Empleado'], tax: true, hideIf: ['is_contractor', 'Yes'], items: [
+    { hire: true, title: ['Form W-4 (2027), Employee’s Withholding Certificate', 'Formulario W-4 (2027), Certificado de Retenciones del Empleado'], tax: true, only: EMPLOYEE, items: [
       law('Complete Form W-4 so that your employer can withhold the correct federal income tax from your pay. Your withholding is subject to review by the IRS.',
         'Complete el Formulario W-4 para que su empleador pueda retener la cantidad correcta del impuesto federal sobre los ingresos de su paga. La cantidad de la retención de impuestos está sujeta a revisión por el IRS.'),
       links(['forms/w4-2027.pdf#page=3', 'General instructions (PDF)', 'Instrucciones generales (PDF, en inglés)'],
@@ -405,6 +401,54 @@
       h('Step 5: Sign Here', 'Paso 5: Firme aquí'),
       sign('sign_w4', ['Under penalties of perjury, I declare that this certificate, to the best of my knowledge and belief, is true, correct, and complete.',
         'Bajo pena de perjurio, declaro que este certificado, a mi leal saber y entender, es verídico, correcto y completo.'])
+    ] },
+    // IRS rules for an electronic W-9: same wording as the paper form, and the signature is the last entry
+    { hire: true, tax: true, only: CONTRACTOR, title: ['Form W-9 (Rev. March 2024), Request for Taxpayer Identification Number and Certification', 'Formulario W-9 (Rev. marzo de 2024), Solicitud y Certificación del Número de Identificación del Contribuyente'], items: [
+      links(['forms/w9-2024.pdf', 'Official form and instructions (PDF)', 'Formulario oficial e instrucciones (PDF, en inglés)'],
+        ['https://www.irs.gov/pub/irs-pdf/fw9sp.pdf', 'Form W-9 in Spanish on IRS.gov', 'Formulario W-9 en español en IRS.gov']),
+      yn('us_person', 'Are you a U.S. person for tax purposes (a U.S. citizen, a U.S. resident alien, or a U.S. business)?', '¿Es una persona de los EE. UU. para fines de impuestos (ciudadano, extranjero residente de los EE. UU. o empresa de los EE. UU.)?', REQ),
+      group({ showIf: ['us_person', 'No'], plain: true }, [p('Do not use Form W-9. HR will give you the correct form (usually Form W-8BEN).', 'No use el Formulario W-9. Recursos Humanos le dará el formulario correcto (normalmente el Formulario W-8BEN).')]),
+      group({ showIf: ['us_person', 'Yes'], plain: true }, [
+        f('w9_name', '1. Name of entity/individual. An entry is required. (For a sole proprietor or disregarded entity, enter the owner’s name on line 1, and enter the business/disregarded entity’s name on line 2.)',
+          '1. Nombre de la entidad/del individuo. Se requiere una anotación. (En el caso de un dueño único o una entidad no considerada como separada de su dueño, anote el nombre del dueño en la línea 1 y anote el nombre del negocio/de la entidad no considerada como separada de su dueño en la línea 2).', req({ orig: true })),
+        f('w9_business', '2. Business name/disregarded entity name, if different from above.', '2. Nombre del negocio/nombre de la entidad no considerada como separada de su dueño, si es diferente al de arriba.', { orig: true }),
+        pick('w9_class', '3a. Check the appropriate box for federal tax classification of the entity/individual whose name is entered on line 1. Check only one of the following seven boxes.',
+          '3a. Marque el recuadro correspondiente para la clasificación tributaria federal de la entidad/del individuo cuyo nombre se indica en la línea 1. Marque sólo uno de los siguientes 7 recuadros.', [
+            lawOpt('Individual/sole proprietor', 'Individual/sole proprietor', 'Individuo/dueño único de un negocio'),
+            lawOpt('C corporation', 'C corporation', 'Sociedad anónima de tipo C'),
+            lawOpt('S corporation', 'S corporation', 'Sociedad anónima de tipo S'),
+            lawOpt('Partnership', 'Partnership', 'Sociedad colectiva'),
+            lawOpt('Trust/estate', 'Trust/estate', 'Fideicomiso/caudal hereditario'),
+            lawOpt('LLC', 'LLC', 'LLC'),
+            lawOpt('Other', 'Other (see instructions)', 'Otro (vea las instrucciones)')], req({ stack: true })),
+        drop('w9_llc', 'LLC. Enter the tax classification (C = C corporation, S = S corporation, P = Partnership)', 'LLC. Anote la clasificación tributaria (C = Soc. anónima de tipo C, S = Soc. anónima de tipo S, P = Soc. colectiva)',
+          [['C', 'C'], ['S', 'S'], ['P', 'P']], req({ showIf: ['w9_class', 'LLC'] })),
+        f('w9_other', 'Other classification', 'Otra clasificación', req({ showIf: ['w9_class', 'Other'] })),
+        law('Note: Check the “LLC” box above and, in the entry space, enter the appropriate code (C, S, or P) for the tax classification of the LLC, unless it is a disregarded entity. A disregarded entity should instead check the appropriate box for the tax classification of its owner.',
+          'Nota: Marque el recuadro “LLC” de arriba y, en el espacio para anotar, anote el código correspondiente (C, S o P) para la clasificación tributaria de la compañía de responsabilidad limitada (LLC), a menos que sea una entidad no considerada como separada de su dueño. En su lugar, la entidad no considerada como separada de su dueño debe marcar el recuadro correspondiente a la clasificación tributaria de su dueño.'),
+        tick('w9_foreign_partners', '3b. If on line 3a you checked “Partnership” or “Trust/estate,” or checked “LLC” and entered “P” as its tax classification, and you are providing this form to a partnership, trust, or estate in which you have an ownership interest, check this box if you have any foreign partners, owners, or beneficiaries. See instructions',
+          '3b. Si en la línea 3a marcó “Sociedad colectiva” o “Fideicomiso/caudal hereditario” o marcó “LLC” y anotó “P” como la clasificación tributaria, y está proporcionando este formulario a una sociedad colectiva, fideicomiso o caudal hereditario en el cual tiene un interés participativo, marque este recuadro si tiene algún socio, propietario o beneficiario extranjero. Vea las instrucciones'),
+        law('4. Exemptions (codes apply only to certain entities, not individuals; see instructions):', '4. Exenciones (los códigos aplican sólo a ciertas entidades, no a individuos; vea las instrucciones):'),
+        row(f('w9_exempt_payee', 'Exempt payee code (if any)', 'Código de beneficiario exento (si alguno)', { orig: true }),
+          f('w9_fatca', 'Exemption from Foreign Account Tax Compliance Act (FATCA) reporting code (if any)', 'Código para la exención de la declaración conforme a FATCA (si alguno)', { orig: true })),
+        { kind: 'identity' },
+        f('w9_accounts', '7. List account number(s) here (optional)', '7. Anote el (los) número(s) de cuenta(s) aquí (opcional)', { orig: true }),
+        h('Part I: Taxpayer Identification Number (TIN)', 'Parte I: Número de Identificación del Contribuyente (TIN)'),
+        law('Enter your TIN in the appropriate box. The TIN provided must match the name given on line 1 to avoid backup withholding. For individuals, this is generally your social security number (SSN). However, for a resident alien, sole proprietor, or disregarded entity, see the instructions for Part I. For other entities, it is your employer identification number (EIN). If you do not have a number, see How to get a TIN in the instructions.',
+          'Anote su número de identificación del contribuyente (TIN) en el encasillado correspondiente. El TIN tiene que concordar con el nombre provisto en la línea 1 para evitar la retención adicional de impuesto. Para los individuos, éste generalmente es su número de Seguro Social (SSN). Sin embargo, para un extranjero residente, dueño único de un negocio o entidad no considerada como separada de su dueño, vea las instrucciones para la Parte I. Para otras entidades, es su número de identificación del empleador (EIN). Si no tiene un número, vea Cómo obtener un TIN en las instrucciones.'),
+        pick('w9_tin', 'Which number?', '¿Cuál número?', [
+          ['SSN', 'Número de Seguro Social (o ITIN)', 'Social security number (or ITIN)'],
+          ['EIN', 'Número de identificación del empleador (EIN)', 'Employer identification number (EIN)'],
+          ['Applied For', 'Ya solicité un número y lo estoy esperando', 'I have applied for a number and am waiting for it']], req({ initial: 'SSN' })),
+        f('w9_ssn', 'Social security number (or ITIN)', 'Número de Seguro Social (o ITIN)', req({ mode: 'numeric', pattern: SSN, showIf: ['w9_tin', 'SSN'] })),
+        f('w9_ein', 'Employer identification number', 'Número de identificación del empleador', req({ mode: 'numeric', pattern: '[0-9]{2}-?[0-9]{7}', hint: ['9 digits, e.g. 12-3456789', '9 dígitos, p. ej. 12-3456789'], showIf: ['w9_tin', 'EIN'] })),
+        h('Part II: Certification', 'Parte II: Certificación'),
+        law('Certification instructions. You must cross out item 2 below if you have been notified by the IRS that you are currently subject to backup withholding because you have failed to report all interest and dividends on your tax return.',
+          'Instrucciones para la certificación. Tiene que tachar la partida 2 a continuación si el IRS le ha notificado que usted en estos momentos está sujeto a la retención adicional porque no declaró todos los intereses y dividendos en su declaración de impuestos.'),
+        tick('w9_backup', 'Cross out item 2: the IRS has notified me that I am currently subject to backup withholding', 'Tachar la partida 2: el IRS me ha notificado que en estos momentos estoy sujeto(a) a la retención adicional'),
+        sign('sign_w9', ['Under penalties of perjury, I certify that:\n1. The number shown on this form is my correct taxpayer identification number (or I am waiting for a number to be issued to me); and\n2. I am not subject to backup withholding because (a) I am exempt from backup withholding, or (b) I have not been notified by the Internal Revenue Service (IRS) that I am subject to backup withholding as a result of a failure to report all interest or dividends, or (c) the IRS has notified me that I am no longer subject to backup withholding; and\n3. I am a U.S. citizen or other U.S. person (defined in the instructions); and\n4. The FATCA code(s) entered on this form (if any) indicating that I am exempt from FATCA reporting is correct.',
+          'Bajo pena de perjurio, yo certifico que:\n1. El número que aparece en este formulario es mi número de identificación del contribuyente correcto (o estoy esperando que me emitan un número) y\n2. No estoy sujeto a la retención adicional de impuestos porque (a) estoy exento de la retención adicional o (b) no he sido notificado por el Servicio de Impuestos Internos (IRS) que estoy sujeto a la retención adicional de impuestos como resultado de no declarar todos los intereses o dividendos o (c) el IRS me ha notificado que ya no estoy sujeto a la retención adicional y\n3. Soy ciudadano de los EE. UU. u otra persona de los EE. UU. (definido en las instrucciones) y\n4. El (Los) código(s) de la FATCA anotado(s) en este formulario (si alguno) indicando que estoy exento de declarar conforme a FATCA es el (son los) correcto(s).'])
+      ])
     ] }
   ];
 
@@ -413,7 +457,6 @@
   function sectionsFor(mode) {
     if (mode === 'full') return SECTIONS;
     var you = { title: ['Your Information', 'Su información'], items: nameAndAddress().concat([phone()]) };
-    if (mode === 'tax') you.items.push(ssn());
     return [{ title: ['For Telliusco Staff', 'Para el personal de Telliusco'], items: staffCheck() }, you]
       .concat(SECTIONS.filter(function (x) { return x[mode]; }));
   }
@@ -447,6 +490,7 @@
     idle: ['Are you still there? Your answers will be erased in one minute.', '¿Sigue ahí? Sus respuestas se borrarán en un minuto.'],
     stay: ['I am still here', 'Sigo aquí'],
     copy: ['Save my signed copy: ', 'Guardar mi copia firmada: '],
+    contracted: ['Thank you. Your forms were received. HR will contact you if anything else is needed.', 'Gracias. Recibimos sus formularios. Recursos Humanos se comunicará con usted si falta algo.'],
     applied: ['Thank you. Your application was received. HR will contact you about the next step.', 'Gracias. Recibimos su solicitud. Recursos Humanos se comunicará con usted sobre el siguiente paso.'],
     hireIntro: ['Complete the hire forms. Check that your information is still correct.', 'Complete los formularios de contratación. Revise que su información siga siendo correcta.'],
     resume: ['Staff: open an earlier application', 'Personal: abrir una solicitud anterior'],
@@ -592,14 +636,14 @@
     mode = newMode;
     texts = []; conditions = []; identities = []; photos = {};
     form.textContent = '';
-    sectionsFor(mode).forEach(function (s, n) {
+    sectionsFor(mode).forEach(function (s) {
       var sec = el('section', 'ob-section', form);
       var h2 = el('h2', '', sec);
-      h2.appendChild(document.createTextNode((n + 1) + ') '));
+      el('span', 'ob-num', h2);
       say(el('span', '', h2), s.title);
       s.items.forEach(function (i) { render(i, sec); });
-      var step2 = mode === 'full' && s.hire;
-      if (step2 || s.hideIf) conditions.push([sec, 'show', step2 ? [['stage', 'Offer accepted']] : null, s.hideIf]);
+      var later = mode === 'full' && s.hire;
+      if (s.only || later) conditions.push([sec, 'show', s.only ? [['hire_type', s.only]] : null, later && ['stage', 'Application only']]);
     });
     error = say(el('p', 'ob-error', form), UI.invalid);
     error.setAttribute('role', 'alert');
@@ -645,6 +689,12 @@
           build(o[0]);
           code = typed;
           Object.keys(r.person).forEach(function (k) { if (field(k)) field(k).value = r.person[k]; });
+          // Redoing tax forms never changes how someone was hired
+          if (o[0] === 'tax') form.querySelectorAll('[name="hire_type"]').forEach(function (i) {
+            i.checked = i.value === r.hire_type;
+            i.closest('label').hidden = !i.checked;
+          });
+          applyConditions();
           calculate();
           scrollTo(0, 0);
         }).catch(function (e) {
@@ -675,6 +725,7 @@
       if (c[1] === 'off') c[0].classList.toggle('ob-off', met);
       else c[0].hidden = !met || !!(c[3] && chosen(c[3][0], c[3][1]));
     });
+    form.querySelectorAll('.ob-section:not([hidden]) .ob-num').forEach(function (n, i) { var t = (i + 1) + ') '; if (n.textContent !== t) n.textContent = t; });
     form.querySelectorAll('input,select,textarea').forEach(function (i) { i.disabled = !!i.closest('[hidden],.ob-off'); });
   }
 
@@ -764,6 +815,10 @@
       n.textContent = [[v.first_name, v.middle_name, v.last_name].filter(Boolean).join(' '), v.address,
         [v.city, v.state, v.zip].filter(Boolean).join(' '), v.ssn].filter(Boolean).join(' · ') || '—';
     });
+    // W-9 line 1 follows the person's name until someone types over it (a company name, for example)
+    var line1 = field('w9_name');
+    if (line1 && name === 'w9_name') line1.dataset.typed = '1';
+    if (line1 && !line1.dataset.typed) line1.value = ['first_name', 'middle_name', 'last_name'].map(function (k) { return field(k).value.trim(); }).filter(Boolean).join(' ');
     // Step 3 total: filled in only from 3(a) and 3(b), and still editable for people who claim other credits
     if (name === 'w4_children' || name === 'w4_other_dependents') put('w4_credits', num('w4_children') + num('w4_other_dependents') || '');
     // G-4 worksheet
@@ -800,12 +855,13 @@
 
   // The sheet keeps every answer, so an old browser that cannot make the PDFs still submits; the row then says the PDF is missing
   function taxForms(data) {
-    if (!data.has('work_state')) return Promise.resolve([]);
+    if (!data.has('sign_w4') && !data.has('sign_w9')) return Promise.resolve([]);
     var d = {};
     data.forEach(function (v, k) { d[k] = v; });
     var today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit' });
-    return import('/onboarding/tax-pdf.js').then(function (m) {
-      var jobs = [['w4_pdf', 'W-4.pdf', m.fillW4]];
+    var tooSlow = new Promise(function (_, reject) { setTimeout(reject, 45000, new Error('Timed out')); });
+    return Promise.race([tooSlow, import('/onboarding/tax-pdf.js').then(function (m) {
+      var jobs = d.sign_w9 ? [['w9_pdf', 'W-9.pdf', m.fillW9]] : [['w4_pdf', 'W-4.pdf', m.fillW4]];
       if (d.work_state === 'Georgia') jobs.push(['state_pdf', 'Georgia G-4.pdf', m.fillG4]);
       if (d.work_state === 'Alabama') jobs.push(['state_pdf', 'Alabama A-4.pdf', m.fillA4]);
       return Promise.all(jobs.map(function (j) {
@@ -815,7 +871,7 @@
           return { field: j[0], name: j[1], base64: btoa(bin), blob: new Blob([bytes], { type: 'application/pdf' }) };
         });
       }));
-    }).catch(function (err) { console.error('Tax PDFs not created', err); return []; });
+    })]).catch(function (err) { console.error('Tax PDFs not created', err); return []; });
   }
 
   form.addEventListener('submit', function (e) {
@@ -862,6 +918,7 @@
         document.getElementById('ob-resume').hidden = true;
         var done = document.getElementById('ob-done');
         if (applyOnly) setText(done, UI.applied);
+        else if (mode !== 'tax' && data.get('hire_type') === CONTRACTOR) setText(done, UI.contracted);
         if (TABLET) {
           el('p', '', done).textContent = UI.askCopy[lang];
           plainButton(done, UI.next, 'btn-primary', clearTablet);

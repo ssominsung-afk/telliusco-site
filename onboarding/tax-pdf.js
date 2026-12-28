@@ -1,4 +1,4 @@
-/* Fills the official W-4, Georgia G-4 and Alabama A-4 PDFs in the browser, using the self-hosted pdf.js in ./pdfjs.
+/* Fills the official W-4, W-9, Georgia G-4 and Alabama A-4 PDFs in the browser, using the self-hosted pdf.js in ./pdfjs.
    Field names and signature positions belong to these exact editions: when a file in ./forms is replaced, recheck them. */
 var pdfjs = import('./pdfjs/pdf.min.mjs').then(function (lib) {
   lib.GlobalWorkerOptions.workerSrc = new URL('./pdfjs/pdf.worker.min.mjs', import.meta.url).href;
@@ -21,7 +21,7 @@ async function fill(file, values, notes) {
       if (!n[0]) return;
       doc.annotationStorage.setValue('pdfjs_internal_editor_' + i, {
         annotationType: lib.AnnotationEditorType.FREETEXT, color: [0, 0, 0], fontSize: n[3], value: n[0],
-        pageIndex: 0, rect: [n[1], n[2], n[1] + n[0].length * n[3] * 0.62 + 4, n[2] + n[3] * 1.4], rotation: 0, structTreeParentId: null
+        pageIndex: 0, rect: [n[1], n[2], n[1] + n[0].length * n[3] + 4, n[2] + n[3] * 1.4], rotation: 0, structTreeParentId: null
       });
     });
     return await doc.saveDocument();
@@ -35,8 +35,8 @@ function person(d) {
     first: [d.first_name, d.middle_name && d.middle_name.charAt(0)].filter(Boolean).join(' '),
     full: [d.first_name, d.middle_name, d.last_name].filter(Boolean).join(' '),
     cityLine: d.city + ', ' + d.state + ' ' + d.zip,
-    digits: d.ssn.replace(/\D/g, ''),
-    ssn: d.ssn.replace(/\D/g, '').replace(/^(\d{3})(\d{2})(\d{4})$/, '$1-$2-$3')
+    digits: (d.ssn || '').replace(/\D/g, ''),
+    ssn: (d.ssn || '').replace(/\D/g, '').replace(/^(\d{3})(\d{2})(\d{4})$/, '$1-$2-$3')
   };
 }
 
@@ -98,4 +98,31 @@ export function fillA4(d, today) {
     '3': (code === 'M' || code === 'H') && code,
     '4': d.al4_dependents, '5': d.al4_additional, 'Date': today
   }, [[d.sign_al4, 135, 307, 12]]);
+}
+
+export function fillW9(d, today) {
+  var me = person(d), p1 = 'topmostSubform[0].Page1[0].', b = p1 + 'Boxes3a-b_ReadOrder[0].', a = p1 + 'Address_ReadOrder[0].', v = {};
+  v[p1 + 'f1_01[0]'] = d.w9_name;
+  v[p1 + 'f1_02[0]'] = d.w9_business;
+  ['Individual/sole proprietor', 'C corporation', 'S corporation', 'Partnership', 'Trust/estate', 'LLC', 'Other'].forEach(function (c, i) {
+    v[b + 'c1_1[' + i + ']'] = d.w9_class === c;
+  });
+  v[b + 'f1_03[0]'] = d.w9_llc;
+  v[b + 'f1_04[0]'] = d.w9_other;
+  v[b + 'c1_2[0]'] = !!d.w9_foreign_partners;
+  v[p1 + 'f1_05[0]'] = d.w9_exempt_payee;
+  v[p1 + 'f1_06[0]'] = d.w9_fatca;
+  v[a + 'f1_07[0]'] = d.address;
+  v[a + 'f1_08[0]'] = me.cityLine;
+  v[p1 + 'f1_10[0]'] = d.w9_accounts;
+  var ssn = (d.w9_ssn || '').replace(/\D/g, ''), ein = (d.w9_ein || '').replace(/\D/g, '');
+  v[p1 + 'f1_11[0]'] = ssn.slice(0, 3);
+  v[p1 + 'f1_12[0]'] = ssn.slice(3, 5);
+  v[p1 + 'f1_13[0]'] = ssn.slice(5);
+  v[p1 + 'f1_14[0]'] = ein.slice(0, 2);
+  v[p1 + 'f1_15[0]'] = ein.slice(2);
+  var notes = [[d.sign_w9, 135, 191, 12], [today, 430, 191, 11], [d.w9_tin === 'Applied For' && 'Applied For', 430, 402, 11]];
+  // A person under backup withholding must cross out item 2 of the certification: three lines of dashes over its text
+  if (d.w9_backup) [300.2, 290.6, 281].forEach(function (y) { notes.push([new Array(54).join('\u2014'), 36, y, 10]); });
+  return fill('w9-2024.pdf', v, notes);
 }
