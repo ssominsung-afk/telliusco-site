@@ -89,8 +89,9 @@
     ];
   }
 
-  // /onboarding?forms=tax shows only the tax forms, to correct them without repeating the whole packet
-  var TAX_ONLY = new URLSearchParams(location.search).get('forms') === 'tax';
+
+  // /onboarding?tablet=1 is for a tablet many people share: nothing is kept on it, and it clears itself
+  var TABLET = new URLSearchParams(location.search).get('tablet') === '1';
 
   function nameAndAddress() {
     return [
@@ -105,15 +106,40 @@
   function phone() { return f('phone', 'Phone', 'Teléfono', req({ type: 'tel', auto: 'tel' })); }
   function ssn() { return f('ssn', 'Social Security No.', 'Número de Seguro Social', req({ mode: 'numeric', pattern: SSN, hint: ['9 digits, e.g. 123-45-6789', '9 dígitos, p. ej. 123-45-6789'] })); }
 
+  // One List A document, or one from List B plus one from List C. Never ask for a specific one: the employee chooses.
+  var I9_DOCUMENTS = [
+    ['Driver’s License or State ID', 'Licencia de conducir o identificación estatal'],
+    ['Social Security Card', 'Tarjeta de Seguro Social'],
+    ['U.S. Passport or Passport Card', 'Pasaporte o tarjeta de pasaporte de los EE. UU.'],
+    ['Permanent Resident Card', 'Tarjeta de residente permanente'],
+    ['Employment Authorization Card', 'Tarjeta de autorización de empleo'],
+    ['Foreign Passport with I-94 or I-551', 'Pasaporte extranjero con I-94 o I-551'],
+    ['Birth Certificate', 'Acta de nacimiento'],
+    ['School ID with Photo', 'Identificación escolar con foto'],
+    ['Voter Registration Card', 'Tarjeta de registro de votante'],
+    ['U.S. Military Card', 'Tarjeta militar de los EE. UU.'],
+    ['Native American Tribal Document', 'Documento tribal de nativo americano'],
+    ['Other', 'Otro']];
+  function documentPhotos(n) {
+    var k = 'doc' + n + '_';
+    return [
+      drop(k + 'type', 'Document ' + n, 'Documento ' + n, I9_DOCUMENTS),
+      { kind: 'row', showIf: [k + 'type', '*'], items: [
+        { kind: 'photo', name: k + 'front', label: ['Front', 'Frente'] },
+        { kind: 'photo', name: k + 'back', label: ['Back (if it has one)', 'Reverso (si tiene)'] }] }
+    ];
+  }
+
+  // Also the identity check that the IRS expects behind an electronically signed W-4
+  function staffCheck() {
+    return [
+      f('staff_name', 'Staff member’s name', 'Nombre del miembro del personal', REQ),
+      { kind: 'single', name: 'identity_checked', required: true, label: ['I confirm that this person accepted a job offer and is who they say they are.', 'Confirmo que esta persona aceptó una oferta de trabajo y es quien dice ser.'] }
+    ];
+  }
+
   var SECTIONS = [
-    { title: ['Welcome Checklist', 'Lista de bienvenida'], items: [
-      many('documents_ready', 'Check the documents you already have ready. HR will complete the rest with you.', 'Marque los documentos que ya tiene listos. Recursos Humanos completará los demás con usted.', [
-        ['Resume', 'Currículum (si corresponde)', 'Resume (if applicable)'],
-        ['Two Forms of Identification', 'Dos formas de identificación'],
-        ['W-9', 'Solicitud de número de identificación del contribuyente y certificación (W-9)', 'Request for Taxpayer Identification Number and Certification (W-9)'],
-        ['Background Check Authorization', 'Autorización de verificación de antecedentes', 'Background Check Authorization Form']
-      ], { stack: true })
-    ] },
+    // Step 1, the application. Anything about ID, citizenship, SSN, birth date or bank belongs in step 2
     { title: ['Applicant Information', 'Información del solicitante'], items: nameAndAddress().concat([
       row(phone(), f('email', 'Email', 'Correo electrónico', { type: 'email', auto: 'email', hint: ['Needed to complete your I-9 online', 'Necesario para completar su I-9 en línea'] })),
       row(f('date_available', 'Date Available', 'Fecha disponible', req({ type: 'date' })), drop('position', 'Position Applied For', 'Puesto que solicita', [
@@ -128,10 +154,8 @@
         ['Other', 'Otro']
       ], REQ)),
       f('position_other', 'Other position (please specify)', 'Otro puesto (especifique)', { showIf: ['position', 'Other'], required: true }),
-      ssn(),
       h('Work Authorization', 'Autorización de trabajo'),
-      yn('us_citizen', 'Are you a citizen of the United States?', '¿Es ciudadano(a) de los Estados Unidos?', REQ),
-      yn('work_authorized', 'If no, are you authorized to work in the U.S.?', 'Si no, ¿está autorizado(a) para trabajar en los EE. UU.?', { showIf: ['us_citizen', 'No'], required: true }),
+      yn('work_authorized', 'Are you authorized to work in the U.S.?', '¿Está autorizado(a) para trabajar en los EE. UU.?', REQ),
       yn('felony', 'Have you ever been convicted of a felony?', '¿Alguna vez ha sido condenado(a) por un delito grave (felony)?', REQ),
       area('felony_explain', 'If yes, explain', 'Si respondió sí, explique', { showIf: ['felony', 'Yes'], required: true })
     ]) },
@@ -150,12 +174,44 @@
     { title: ['References (Professional Only)', 'Referencias (solo profesionales)'], items: reference(1).concat(reference(2), [
       yn('background_consent', 'If asked, are you willing to consent to a background check?', 'Si se le solicita, ¿está dispuesto(a) a autorizar una verificación de antecedentes?', REQ)
     ]) },
+    { title: ['Candidate Pre-Screening Questionnaire', 'Cuestionario de preselección'], items: [
+      pick('heard_from', '1. How did you learn about this job opening?', '1. ¿Cómo se enteró de esta vacante?', [
+        ['SNS', 'Redes sociales', 'Social media'], ['Indeed', 'Indeed'], ['Family/Relative', 'Familiar'], ['Friend', 'Amigo(a)'], ['Other', 'Otro']], REQ),
+      f('heard_from_other', 'Other (please specify)', 'Otro (especifique)', { showIf: ['heard_from', 'Other'], required: true }),
+      yn('forced_referral_fee', '2. If referred, were you forced to pay any referral fee or commission after getting hired?', '2. Si fue referido(a), ¿le obligaron a pagar alguna cuota o comisión por la referencia después de ser contratado(a)?'),
+      yn('has_ride', '3. Do you have a vehicle or ride for commuting to work?', '3. ¿Tiene vehículo o transporte para ir al trabajo?', REQ),
+      yn('forced_vehicle_fee', '4. Have you been forced to pay a fee to use a vehicle for commuting?', '4. ¿Le han obligado a pagar una cuota por usar un vehículo para ir al trabajo?', REQ),
+      yn('factory_experience', '5. Do you have assembly or factory experience?', '5. ¿Tiene experiencia en ensamblaje o en fábrica?', REQ),
+      yn('understands_plant', '6. Do you understand the manufacturing plant working environment?', '6. ¿Entiende cómo es el ambiente de trabajo en una planta de manufactura?', REQ),
+      sign('sign_prescreening')
+    ] },
     { title: ['Applicant Certification', 'Certificación del solicitante'], items: [
       p('Applicant understands that this is an Equal Opportunity Employer and committed to excellence through diversity. To ensure this application is acceptable, please complete all sections. I certify that my answers are true and complete to the best of my knowledge. I understand that any false or misleading information may result in termination.',
         'El solicitante entiende que esta empresa ofrece igualdad de oportunidades de empleo y está comprometida con la excelencia a través de la diversidad. Para que esta solicitud sea aceptable, complete todas las secciones. Certifico que mis respuestas son verdaderas y completas a mi leal saber y entender. Entiendo que cualquier información falsa o engañosa puede resultar en la terminación del empleo.'),
       sign('sign_certification')
     ] },
-    { title: ['Drug Screen Release Form', 'Autorización para pruebas de drogas'], items: [
+    { title: ['For Telliusco Staff', 'Para el personal de Telliusco'], items: [
+      p('Applicant: please hand the tablet to the staff member.', 'Solicitante: entregue la tableta al personal, por favor.'),
+      pick('stage', 'What is next?', '¿Qué sigue?', [
+        ['Application only', 'Enviar solo la solicitud', 'Submit the application only'],
+        ['Offer accepted', 'Aceptó una oferta de trabajo: continuar con los formularios de contratación', 'Accepted a job offer: continue to the hire forms']
+      ], req({ stack: true, initial: 'Application only' })),
+      group({ showIf: ['stage', 'Offer accepted'], plain: true }, staffCheck())
+    ] },
+    // Step 2, the hire forms: only after the person accepts an offer (EEOC and I-9 rules)
+    { hire: true, title: ['Welcome Checklist', 'Lista de bienvenida'], items: [
+      many('documents_ready', 'Check the documents you already have ready. HR will complete the rest with you.', 'Marque los documentos que ya tiene listos. Recursos Humanos completará los demás con usted.', [
+        ['Resume', 'Currículum (si corresponde)', 'Resume (if applicable)'],
+        ['I-9 Documents', 'Documentos para el I-9 (usted elige cuáles)', 'Documents for the I-9 (you choose which ones)'],
+        ['W-9', 'Solicitud de número de identificación del contribuyente y certificación (W-9)', 'Request for Taxpayer Identification Number and Certification (W-9)'],
+        ['Background Check Authorization', 'Autorización de verificación de antecedentes', 'Background Check Authorization Form']
+      ], { stack: true })
+    ] },
+    { hire: true, title: ['Social Security and Citizenship', 'Seguro Social y ciudadanía'], items: [
+      ssn(),
+      yn('us_citizen', 'Are you a citizen of the United States?', '¿Es ciudadano(a) de los Estados Unidos?', REQ)
+    ] },
+    { hire: true, title: ['Drug Screen Release Form', 'Autorización para pruebas de drogas'], items: [
       p('The possession of alcohol, unauthorized or illegal drugs, or the misuse of drugs or alcohol on company premises or while on company business is prohibited and may constitute grounds for termination. Any employee who reports to work unfit to work or under the influence of drugs or alcohol may be subject to termination. Reasonable searches may be conducted, and cooperation is a condition of employment. Telliusco may perform random or for-cause drug/alcohol screenings. Positive results or refusal to test may result in termination.',
         'La posesión de alcohol, de drogas ilegales o no autorizadas, o el uso indebido de drogas o alcohol en las instalaciones de la empresa o durante actividades de la empresa está prohibido y puede ser motivo de terminación. Todo empleado que se presente a trabajar no apto para trabajar o bajo la influencia de drogas o alcohol puede ser despedido. Se pueden realizar registros razonables, y la cooperación es una condición de empleo. Telliusco puede realizar pruebas de drogas o alcohol al azar o por causa justificada. Los resultados positivos o la negativa a hacerse la prueba pueden resultar en la terminación del empleo.'),
       many('drug_screen_types', 'I understand I may be subject to drug/alcohol screening for:', 'Entiendo que puedo estar sujeto(a) a pruebas de drogas/alcohol por:', [
@@ -164,7 +220,7 @@
       ]),
       sign('sign_drug_screen')
     ] },
-    { title: ['Company Policy Agreement', 'Acuerdo de políticas de la empresa'], items: [
+    { hire: true, title: ['Company Policy Agreement', 'Acuerdo de políticas de la empresa'], items: [
       h('Cell Phones', 'Teléfonos celulares'),
       p('No cell phones during working hours. If it is an emergency, go to the break area and take care of your business.',
         'No se permite el uso de teléfonos celulares durante las horas de trabajo. Si es una emergencia, vaya al área de descanso para atenderla.'),
@@ -181,12 +237,12 @@
         'Al firmar abajo, entiendo y acepto la política de camisetas de Telliusco y las políticas generales del lugar de trabajo.'),
       sign('sign_policy')
     ] },
-    { title: ['Emergency Contact Information', 'Contacto de emergencia'], items: [
+    { hire: true, title: ['Emergency Contact Information', 'Contacto de emergencia'], items: [
       f('date_of_birth', 'Your Date of Birth', 'Su fecha de nacimiento', req({ type: 'date', auto: 'bday' })),
       row(f('emergency_name', 'Emergency Contact Name', 'Nombre del contacto de emergencia', REQ), drop('emergency_relationship', 'Relationship', 'Relación', FAMILY_RELATIONS, REQ)),
       row(f('emergency_phone', 'Primary Phone', 'Teléfono principal', req({ type: 'tel' })), f('emergency_phone_alt', 'Alternate Phone', 'Teléfono alternativo', { type: 'tel' }))
     ] },
-    { title: ['Direct Deposit Authorization', 'Autorización de depósito directo'], items: [
+    { hire: true, title: ['Direct Deposit Authorization', 'Autorización de depósito directo'], items: [
       pick('pay_method', 'How do you receive payroll?', '¿Cómo recibe su pago?', [['Check', 'Cheque'], ['Bank Deposit', 'Depósito bancario']], req({ initial: 'Bank Deposit' })),
       { kind: 'group', showIf: ['pay_method', 'Bank Deposit'], items: [
         row(f('bank_name', 'Bank Name', 'Nombre del banco', REQ), pick('account_type', 'Account Type', 'Tipo de cuenta', [['Checking', 'Corriente'], ['Saving', 'Ahorros']], REQ)),
@@ -197,18 +253,7 @@
         sign('sign_deposit')
       ] }
     ] },
-    { title: ['Candidate Pre-Screening Questionnaire', 'Cuestionario de preselección'], items: [
-      pick('heard_from', '1. How did you learn about this job opening?', '1. ¿Cómo se enteró de esta vacante?', [
-        ['SNS', 'Redes sociales', 'Social media'], ['Indeed', 'Indeed'], ['Family/Relative', 'Familiar'], ['Friend', 'Amigo(a)'], ['Other', 'Otro']], REQ),
-      f('heard_from_other', 'Other (please specify)', 'Otro (especifique)', { showIf: ['heard_from', 'Other'], required: true }),
-      yn('forced_referral_fee', '2. If referred, were you forced to pay any referral fee or commission after getting hired?', '2. Si fue referido(a), ¿le obligaron a pagar alguna cuota o comisión por la referencia después de ser contratado(a)?'),
-      yn('has_ride', '3. Do you have a vehicle or ride for commuting to work?', '3. ¿Tiene vehículo o transporte para ir al trabajo?', REQ),
-      yn('forced_vehicle_fee', '4. Have you been forced to pay a fee to use a vehicle for commuting?', '4. ¿Le han obligado a pagar una cuota por usar un vehículo para ir al trabajo?', REQ),
-      yn('factory_experience', '5. Do you have assembly or factory experience?', '5. ¿Tiene experiencia en ensamblaje o en fábrica?', REQ),
-      yn('understands_plant', '6. Do you understand the manufacturing plant working environment?', '6. ¿Entiende cómo es el ambiente de trabajo en una planta de manufactura?', REQ),
-      sign('sign_prescreening')
-    ] },
-    { title: ['Contract Labor Agreement (Optional – 1099)', 'Acuerdo de trabajo por contrato (opcional – 1099)'], items: [
+    { hire: true, title: ['Contract Labor Agreement (Optional – 1099)', 'Acuerdo de trabajo por contrato (opcional – 1099)'], items: [
       { kind: 'single', name: 'is_contractor', label: ['HR told me I will work as a 1099 independent contractor', 'Recursos Humanos me informó que trabajaré como contratista independiente (1099)'] },
       { kind: 'group', showIf: ['is_contractor', 'Yes'], items: [
         p('I agree that I am engaging in independent contract labor and I am responsible for all taxes on any income received from Telliusco. I understand that I am not entitled to employee benefits from Telliusco. I am responsible for my own insurance as applicable. I hold Telliusco harmless for accidents, injuries, or illness that may occur while I am working under this contract agreement. I understand that Telliusco will issue a 1099 form to me at year-end, if applicable.',
@@ -223,13 +268,19 @@
         sign('sign_contract')
       ] }
     ] },
-    { title: ['Form I-9, Employment Eligibility Verification', 'Formulario I-9, Verificación de elegibilidad de empleo'], hideIf: ['is_contractor', 'Yes'], items: [
+    { hire: true, title: ['Form I-9, Employment Eligibility Verification', 'Formulario I-9, Verificación de elegibilidad de empleo'], hideIf: ['is_contractor', 'Yes'], items: [
       p('You complete the I-9 on the U.S. government’s E-Verify+ website, not on this page. After you accept the job, HR starts your case and E-Verify sends a link to the email address you entered above.',
         'El I-9 se completa en el sitio E-Verify+ del gobierno de los EE. UU., no en esta página. Después de que acepte el empleo, Recursos Humanos inicia su caso y E-Verify envía un enlace al correo electrónico que escribió arriba.'),
       p('Finish your part no later than your first day of work. You choose which acceptable documents to use, and HR will examine them within 3 business days of your first day.',
         'Termine su parte a más tardar su primer día de trabajo. Usted elige qué documentos aceptables usar, y Recursos Humanos los examinará dentro de los 3 días hábiles posteriores a su primer día.')
     ] },
-    { title: ['State Tax Withholding', 'Retención de impuestos estatales'], tax: true, hideIf: ['is_contractor', 'Yes'], items: [
+    { hire: true, title: ['Photos of Your I-9 Documents', 'Fotos de sus documentos para el I-9'], hideIf: ['is_contractor', 'Yes'], items: [
+      p('You choose which documents to show: either one from List A (such as a U.S. passport or Permanent Resident Card), or one from List B (such as a driver’s license) plus one from List C (such as a Social Security card). HR cannot ask for a specific one.',
+        'Usted elige qué documentos mostrar: uno de la Lista A (como un pasaporte de los EE. UU. o una tarjeta de residente permanente), o uno de la Lista B (como una licencia de conducir) más uno de la Lista C (como una tarjeta de Seguro Social). Recursos Humanos no puede pedirle uno en particular.'),
+      links(['https://www.uscis.gov/i-9-central/form-i-9-acceptable-documents', 'All acceptable documents (USCIS)', 'Todos los documentos aceptables (USCIS)']),
+      p('Bring the originals too. HR must see them in person; a photo does not replace them.', 'Traiga también los originales. Recursos Humanos debe verlos en persona; la foto no los reemplaza.')
+    ].concat(documentPhotos(1), documentPhotos(2)) },
+    { hire: true, title: ['State Tax Withholding', 'Retención de impuestos estatales'], tax: true, hideIf: ['is_contractor', 'Yes'], items: [
       pick('work_state', 'Which state will you work in?', '¿En qué estado va a trabajar?', [['Georgia', 'Georgia'], ['Alabama', 'Alabama'], ['Other', 'Otro']], REQ),
       p('The state where you work decides the form, not the state where you live. Ask HR if you are not sure.',
         'El formulario depende del estado donde trabaja, no del estado donde vive. Pregunte a Recursos Humanos si no está seguro(a).'),
@@ -297,7 +348,7 @@
       ])
     ] },
     // IRS Pub. 15-T: keep the W-4 wording exact, nothing hidden behind toggles, and its signature the last entry of the whole packet
-    { title: ['Form W-4 (2027), Employee’s Withholding Certificate', 'Formulario W-4 (2027), Certificado de Retenciones del Empleado'], tax: true, hideIf: ['is_contractor', 'Yes'], items: [
+    { hire: true, title: ['Form W-4 (2027), Employee’s Withholding Certificate', 'Formulario W-4 (2027), Certificado de Retenciones del Empleado'], tax: true, hideIf: ['is_contractor', 'Yes'], items: [
       law('Complete Form W-4 so that your employer can withhold the correct federal income tax from your pay. Your withholding is subject to review by the IRS.',
         'Complete el Formulario W-4 para que su empleador pueda retener la cantidad correcta del impuesto federal sobre los ingresos de su paga. La cantidad de la retención de impuestos está sujeta a revisión por el IRS.'),
       links(['forms/w4-2027.pdf#page=3', 'General instructions (PDF)', 'Instrucciones generales (PDF, en inglés)'],
@@ -357,15 +408,20 @@
     ] }
   ];
 
-  if (TAX_ONLY) {
-    SECTIONS = [{ title: ['Your Information', 'Su información'], items: nameAndAddress().concat([row(phone(), ssn())]) }]
-      .concat(SECTIONS.filter(function (x) { return x.tax; }));
+  // mode 'full': both steps. 'hire': step 2 for someone who applied earlier. 'tax': only the tax forms, to correct them.
+  // The last two open with the code from the person's row in the sheet.
+  function sectionsFor(mode) {
+    if (mode === 'full') return SECTIONS;
+    var you = { title: ['Your Information', 'Su información'], items: nameAndAddress().concat([phone()]) };
+    if (mode === 'tax') you.items.push(ssn());
+    return [{ title: ['For Telliusco Staff', 'Para el personal de Telliusco'], items: staffCheck() }, you]
+      .concat(SECTIONS.filter(function (x) { return x[mode]; }));
   }
 
   var UI = {
     title: ['Employment / Onboarding Forms', 'Formularios de empleo e incorporación'],
-    intro: ['Use this packet for new-hire onboarding. Fill in all required fields (*) and sign where indicated. Your answers are not saved until you submit, so please finish in one sitting.',
-      'Use este paquete para su incorporación como nuevo empleado. Complete todos los campos obligatorios (*) y firme donde se indica. Sus respuestas no se guardan hasta que las envíe, así que termine en una sola sesión.'],
+    intro: ['Start with the job application. The hire forms open after you accept a job offer. Fill in all required fields (*) and sign where indicated. Your answers are not saved until you submit, so please finish in one sitting.',
+      'Comience con la solicitud de empleo. Los formularios de contratación se abren después de que acepte una oferta de trabajo. Complete todos los campos obligatorios (*) y firme donde se indica. Sus respuestas no se guardan hasta que las envíe, así que termine en una sola sesión.'],
     selectOne: ['Select one', 'Seleccione una opción'],
     month: ['Month', 'Mes'],
     year: ['Year', 'Año'],
@@ -380,7 +436,25 @@
       'No se pudieron guardar sus formularios. Sus respuestas siguen en esta página. Inténtelo de nuevo o llame al 678-861-4933.'],
     done: ['Thank you. Your forms were received. HR will contact you about the remaining documents. Watch your email for the I-9 link from E-Verify.',
       'Gracias. Recibimos sus formularios. Recursos Humanos se comunicará con usted sobre los documentos restantes. Esté pendiente de su correo electrónico para el enlace del I-9 de E-Verify.'],
+    takePhoto: ['Take photo', 'Tomar foto'],
+    retake: ['Take again', 'Tomar otra vez'],
+    capture: ['Capture', 'Capturar'],
+    cancel: ['Cancel', 'Cancelar'],
+    photoTip: ['Fill the frame with the document. Make sure the text is readable and there is no glare.', 'Llene el cuadro con el documento. Asegúrese de que el texto se lea y no haya reflejos.'],
+    photoFailed: ['That photo could not be read. Please try again.', 'No se pudo leer esa foto. Inténtelo de nuevo.'],
+    askCopy: ['Ask HR if you would like a copy of your forms.', 'Pida a Recursos Humanos una copia de sus formularios si la desea.'],
+    next: ['Finish and clear this tablet', 'Terminar y borrar esta tableta'],
+    idle: ['Are you still there? Your answers will be erased in one minute.', '¿Sigue ahí? Sus respuestas se borrarán en un minuto.'],
+    stay: ['I am still here', 'Sigo aquí'],
     copy: ['Save my signed copy: ', 'Guardar mi copia firmada: '],
+    applied: ['Thank you. Your application was received. HR will contact you about the next step.', 'Gracias. Recibimos su solicitud. Recursos Humanos se comunicará con usted sobre el siguiente paso.'],
+    hireIntro: ['Complete the hire forms. Check that your information is still correct.', 'Complete los formularios de contratación. Revise que su información siga siendo correcta.'],
+    resume: ['Staff: open an earlier application', 'Personal: abrir una solicitud anterior'],
+    code: ['Staff code from the person’s row in the sheet', 'Código del personal, en la fila de la persona en la hoja'],
+    openHire: ['Open hire forms', 'Abrir formularios de contratación'],
+    openTax: ['Redo tax forms', 'Rehacer formularios de impuestos'],
+    badCode: ['That code did not work. Check it, and check that its “Code Valid Until” date in the sheet has not passed.', 'Ese código no funcionó. Revíselo, y revise que la fecha “Code Valid Until” en la hoja no haya pasado.'],
+    notHired: ['This person has not completed the hire forms yet. Open the hire forms instead.', 'Esta persona aún no ha completado los formularios de contratación. Abra esos formularios primero.'],
     taxTitle: ['Tax Forms', 'Formularios de impuestos'],
     taxIntro: ['Fill in and sign the tax forms again from the beginning. These replace the ones you sent before.', 'Llene y firme de nuevo los formularios de impuestos desde el principio. Estos reemplazan los que envió antes.'],
     taxDone: ['Thank you. Your new signed tax forms were received and replace the earlier ones.', 'Gracias. Recibimos sus nuevos formularios de impuestos firmados, que reemplazan los anteriores.'],
@@ -391,7 +465,8 @@
   var form = document.getElementById('ob-form');
   var lang = 0; // index into every [English, Spanish] pair
   var texts = []; // [node, pair] for everything that follows the language
-  var conditions = []; // [element, 'show' | 'hide' | 'off', [[fieldName, value], ...]]
+  var conditions = []; // [element, 'show' | 'off', [[fieldName, value], ...] any of these, [fieldName, value] that hides it regardless]
+  var photos = {}; // field name -> base64 JPEG, kept in memory only
   var identities = []; // where the tax forms repeat the name, address and SSN typed in section 2
 
   function el(tag, cls, parent) {
@@ -421,7 +496,7 @@
   function select(parent, item, placeholder, options) {
     var s = el('select', '', parent);
     s.name = item.name; s.required = !!item.required;
-    if (item.auto) s.autocomplete = item.auto;
+    s.autocomplete = (!TABLET && item.auto) || 'off';
     if (item.kind === 'monthyear') s.setAttribute('aria-label', placeholder.join(' / '));
     say(el('option', '', s), placeholder).value = '';
     options.forEach(function (o) { say(el('option', '', s), [o[2] || o[0], o[1]]).value = o[0]; });
@@ -445,9 +520,24 @@
       box = el('div', 'ob-identity', parent);
       say(el('p', '', box), UI.identity);
       identities.push(el('p', '', box));
+    } else if (item.kind === 'photo') {
+      box = el('div', 'ob-photo', parent);
+      label(box, item);
+      var img = el('img', '', box);
+      img.alt = ''; img.hidden = true;
+      var take = el('button', 'btn', box);
+      take.type = 'button';
+      say(take, UI.takePhoto);
+      take.addEventListener('click', function () {
+        camera(function (jpeg) {
+          photos[item.name] = jpeg.split(',')[1];
+          img.src = jpeg; img.hidden = false;
+          setText(take, UI.retake);
+        });
+      });
     } else if (item.kind === 'single') {
       box = el('div', '', parent);
-      check(box, 'checkbox', item.name, 'Yes', item.label);
+      check(box, 'checkbox', item.name, 'Yes', item.label, item.required);
     } else if (item.kind === 'radio' || item.kind === 'checks') {
       box = el('fieldset', 'ob-group', parent);
       label(box, item, 'legend');
@@ -486,7 +576,7 @@
       var i = el(item.kind === 'area' ? 'textarea' : 'input', '', box);
       if (item.kind === 'area') i.rows = 3; else i.type = item.type;
       i.name = item.name; i.required = !!item.required; i.maxLength = item.kind === 'area' ? 1500 : 200;
-      i.autocomplete = item.auto || 'off';
+      i.autocomplete = (!TABLET && item.auto) || 'off';
       if (item.mode) i.inputMode = item.mode;
       if (item.pattern) i.pattern = item.pattern;
       if (item.readonly) { i.readOnly = true; i.tabIndex = -1; }
@@ -497,19 +587,74 @@
     if (item.offIf) conditions.push([box, 'off', item.offIf]);
   }
 
-  SECTIONS.forEach(function (s, n) {
-    var sec = el('section', 'ob-section', form);
-    var h2 = el('h2', '', sec);
-    h2.appendChild(document.createTextNode((n + 1) + ') '));
-    say(el('span', '', h2), s.title);
-    s.items.forEach(function (i) { render(i, sec); });
-    if (s.hideIf) conditions.push([sec, 'hide', [s.hideIf]]);
-  });
-  var error = el('p', 'ob-error', form);
-  error.setAttribute('role', 'alert');
-  error.hidden = true;
-  var button = el('button', 'btn btn-primary ob-submit', form);
-  button.type = 'submit';
+  var error, button, mode, code = '';
+  function build(newMode) {
+    mode = newMode;
+    texts = []; conditions = []; identities = []; photos = {};
+    form.textContent = '';
+    sectionsFor(mode).forEach(function (s, n) {
+      var sec = el('section', 'ob-section', form);
+      var h2 = el('h2', '', sec);
+      h2.appendChild(document.createTextNode((n + 1) + ') '));
+      say(el('span', '', h2), s.title);
+      s.items.forEach(function (i) { render(i, sec); });
+      var step2 = mode === 'full' && s.hire;
+      if (step2 || s.hideIf) conditions.push([sec, 'show', step2 ? [['stage', 'Offer accepted']] : null, s.hideIf]);
+    });
+    error = say(el('p', 'ob-error', form), UI.invalid);
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+    button = say(el('button', 'btn btn-primary ob-submit', form), UI.submit);
+    button.type = 'submit';
+    say(document.getElementById('ob-title'), mode === 'tax' ? UI.taxTitle : UI.title);
+    say(document.getElementById('ob-intro'), mode === 'tax' ? UI.taxIntro : mode === 'hire' ? UI.hireIntro : UI.intro);
+    say(document.getElementById('ob-done'), mode === 'tax' ? UI.taxDone : UI.done);
+    var resume = document.getElementById('ob-resume');
+    resume.textContent = '';
+    resume.hidden = mode !== 'full';
+    if (mode === 'full') resumeBox(resume);
+    applyConditions();
+    calculate();
+    applyLang();
+  }
+  // A typed code rather than a link: a link would stay in the shared tablet's history
+  function resumeBox(parent) {
+    say(el('summary', '', parent), UI.resume);
+    var l = say(el('label', 'ob-field', parent), UI.code);
+    l.htmlFor = 'ob-code';
+    var input = el('input', '', parent);
+    input.id = 'ob-code'; input.autocomplete = 'off'; input.maxLength = 12; input.spellcheck = false;
+    input.setAttribute('autocapitalize', 'characters');
+    var bar = el('div', 'ob-bar', parent);
+    var problem = say(el('p', 'ob-error', parent), UI.badCode);
+    problem.setAttribute('role', 'alert');
+    problem.hidden = true;
+    [['hire', UI.openHire], ['tax', UI.openTax]].forEach(function (o) {
+      var b = say(el('button', 'btn', bar), o[1]);
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        var typed = input.value.trim().toUpperCase(), data = new FormData();
+        if (!typed) return input.focus();
+        data.append('form_type', 'onboarding_lookup');
+        data.append('code', typed);
+        problem.hidden = true;
+        bar.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+        fetch(ENDPOINT, { method: 'POST', body: data }).then(function (res) { return res.json(); }).then(function (r) {
+          if (!r || !r.ok || r.form !== 'onboarding' || !r.person) throw new Error('no match');
+          if (o[0] === 'tax' && !r.hired) { setText(problem, UI.notHired); throw new Error('not hired'); }
+          build(o[0]);
+          code = typed;
+          Object.keys(r.person).forEach(function (k) { if (field(k)) field(k).value = r.person[k]; });
+          calculate();
+          scrollTo(0, 0);
+        }).catch(function (e) {
+          if (e.message !== 'not hired') setText(problem, UI.badCode);
+          problem.hidden = false;
+          bar.querySelectorAll('button').forEach(function (x) { x.disabled = false; });
+        });
+      });
+    });
+  }
 
   function applyLang() {
     document.documentElement.lang = lang ? 'es' : 'en';
@@ -520,17 +665,92 @@
   }
   function chosen(name, value) {
     return [].some.call(form.querySelectorAll('[name="' + name + '"]'), function (i) {
-      return i.value === value && (i.tagName === 'SELECT' || i.checked);
+      return (value === '*' ? i.value : i.value === value) && (i.tagName === 'SELECT' || i.checked);
     });
   }
   // Hidden or switched-off questions are disabled, so they are neither required nor sent
   function applyConditions() {
     conditions.forEach(function (c) {
-      var met = c[2].some(function (t) { return chosen(t[0], t[1]); });
+      var met = !c[2] || c[2].some(function (t) { return chosen(t[0], t[1]); });
       if (c[1] === 'off') c[0].classList.toggle('ob-off', met);
-      else c[0].hidden = c[1] === 'show' ? !met : met;
+      else c[0].hidden = !met || !!(c[3] && chosen(c[3][0], c[3][1]));
     });
     form.querySelectorAll('input,select,textarea').forEach(function (i) { i.disabled = !!i.closest('[hidden],.ob-off'); });
+  }
+
+  function dialog(cls) {
+    var d = el('dialog', 'ob-dialog ' + (cls || ''), document.body);
+    d.addEventListener('close', function () { d.remove(); });
+    return d;
+  }
+  function plainButton(parent, pair, cls, onClick) {
+    var b = el('button', 'btn ' + cls, parent);
+    b.type = 'button'; b.textContent = pair[lang];
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function toJpeg(source, w, h) {
+    var scale = Math.min(1, 1800 / Math.max(w, h));
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+    canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  }
+  // The camera runs inside the page, so ID photos never reach the tablet's own gallery
+  function camera(done) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return pickPhoto(done);
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } }).then(function (stream) {
+      var d = dialog('ob-camera');
+      var video = el('video', '', d);
+      video.playsInline = true; video.muted = true; video.srcObject = stream;
+      video.play();
+      el('p', '', d).textContent = UI.photoTip[lang];
+      var bar = el('div', 'ob-bar', d);
+      plainButton(bar, UI.capture, 'btn-primary', function () {
+        if (!video.videoWidth) return;
+        done(toJpeg(video, video.videoWidth, video.videoHeight));
+        d.close();
+      });
+      plainButton(bar, UI.cancel, '', function () { d.close(); });
+      d.addEventListener('close', function () { stream.getTracks().forEach(function (t) { t.stop(); }); });
+      d.showModal();
+    }, function () { pickPhoto(done); });
+  }
+  // Without camera permission the device's own camera app opens instead
+  function pickPhoto(done) {
+    var input = document.createElement('input');
+    input.type = 'file'; input.accept = 'image/*'; input.setAttribute('capture', 'environment');
+    input.addEventListener('change', function () {
+      if (!input.files[0]) return;
+      var url = URL.createObjectURL(input.files[0]), img = new Image();
+      img.onload = function () { done(toJpeg(img, img.naturalWidth, img.naturalHeight)); URL.revokeObjectURL(url); };
+      img.onerror = function () { URL.revokeObjectURL(url); alert(UI.photoFailed[lang]); };
+      img.src = url;
+    });
+    input.click();
+  }
+
+  // A fresh load drops every answer, photo and PDF from memory
+  function clearTablet() { form.reset(); location.replace(location.href); }
+  function watchIdle() {
+    var IDLE = 5 * 60000, WARNING = 60000, last = Date.now(), warned = null;
+    form.setAttribute('autocomplete', 'off');
+    // A page restored by the Back button would still hold the previous person's answers
+    window.addEventListener('pageshow', function (e) { if (e.persisted) clearTablet(); });
+    ['pointerdown', 'keydown', 'input', 'scroll'].forEach(function (t) {
+      document.addEventListener(t, function () { if (!warned) last = Date.now(); }, { passive: true, capture: true });
+    });
+    setInterval(function () {
+      var quiet = Date.now() - last;
+      if (quiet > IDLE + WARNING && !button.disabled) return clearTablet();
+      if (quiet > IDLE && !warned && !button.disabled) {
+        warned = dialog();
+        el('p', '', warned).textContent = UI.idle[lang];
+        plainButton(warned, UI.stay, 'btn-primary', function () { warned.close(); });
+        warned.addEventListener('close', function () { warned = null; last = Date.now(); });
+        warned.showModal();
+      }
+    }, 1000);
   }
 
   function field(name) { return form.querySelector('[name="' + name + '"]'); }
@@ -559,11 +779,6 @@
       ? ['Both states must be the same to claim this exemption.', 'Los dos estados deben ser iguales para reclamar esta exención.'][lang] : '');
   }
 
-  say(document.getElementById('ob-title'), TAX_ONLY ? UI.taxTitle : UI.title);
-  say(document.getElementById('ob-intro'), TAX_ONLY ? UI.taxIntro : UI.intro);
-  say(button, UI.submit);
-  say(error, UI.invalid);
-  say(document.getElementById('ob-done'), TAX_ONLY ? UI.taxDone : UI.done);
   function setText(node, pair) {
     texts.forEach(function (t) { if (t[0] === node) t[1] = pair; });
     write(node, pair);
@@ -571,18 +786,17 @@
 
   // ?lang=es lets HR send a link that opens in Spanish
   var wanted = new URLSearchParams(location.search).get('lang');
-  if (!wanted) { try { wanted = localStorage.getItem(LANG_KEY); } catch (e) {} }
+  if (!wanted && !TABLET) { try { wanted = localStorage.getItem(LANG_KEY); } catch (e) {} }
   lang = wanted === 'es' ? 1 : 0;
   document.getElementById('ob-lang').addEventListener('click', function () {
     lang = lang ? 0 : 1;
-    try { localStorage.setItem(LANG_KEY, lang ? 'es' : 'en'); } catch (e) {}
+    if (!TABLET) try { localStorage.setItem(LANG_KEY, lang ? 'es' : 'en'); } catch (e) {}
     applyLang();
   });
   form.addEventListener('change', applyConditions);
   form.addEventListener('input', calculate);
-  applyConditions();
-  calculate();
-  applyLang();
+  build('full');
+  if (TABLET) watchIdle();
 
   // The sheet keeps every answer, so an old browser that cannot make the PDFs still submits; the row then says the PDF is missing
   function taxForms(data) {
@@ -623,8 +837,13 @@
     data.append('form_type', 'onboarding');
     data.append('form_version', FORM_VERSION);
     data.append('lang', lang ? 'es' : 'en');
-    data.append('submission_type', TAX_ONLY ? 'Tax forms only' : 'Full packet');
+    var applyOnly = data.get('stage') === 'Application only';
+    data.delete('stage');
+    data.append('submission_type', mode === 'tax' ? 'Tax forms only' : mode === 'hire' ? 'Hire forms only' : applyOnly ? 'Application only' : 'Full packet');
+    data.append('code', code);
     data.append('user_agent', navigator.userAgent);
+    // A photo counts only while its document is still chosen
+    Object.keys(photos).forEach(function (k) { if (data.has(k.replace(/_(front|back)$/, '_type'))) data.append(k, photos[k]); });
     button.disabled = true;
     setText(button, UI.sending);
     var copies = [];
@@ -640,8 +859,14 @@
         if (!r || r.ok !== true || r.form !== 'onboarding') throw new Error('not saved');
         form.hidden = true;
         document.getElementById('ob-intro').hidden = true;
+        document.getElementById('ob-resume').hidden = true;
         var done = document.getElementById('ob-done');
-        copies.forEach(function (t) {
+        if (applyOnly) setText(done, UI.applied);
+        if (TABLET) {
+          el('p', '', done).textContent = UI.askCopy[lang];
+          plainButton(done, UI.next, 'btn-primary', clearTablet);
+          setTimeout(clearTablet, 30000);
+        } else copies.forEach(function (t) {
           var a = el('a', '', el('p', '', done));
           a.href = URL.createObjectURL(t.blob); a.download = t.name;
           a.textContent = UI.copy[lang] + t.name;
