@@ -44,7 +44,16 @@
   function row() { return { kind: 'row', items: [].slice.call(arguments) }; }
   function h(en, es) { return { kind: 'h3', text: [en, es] }; }
   function p(en, es) { return { kind: 'p', text: [en, es] }; }
-  function sign(name) { return { kind: 'sign', name: name }; }
+  // jurat: tax forms need the penalty-of-perjury text right before the signature, and the signature as the last entry
+  function sign(name, jurat) { return { kind: 'sign', name: name, jurat: jurat }; }
+  // Official tax-form wording: the Spanish page also shows the original English, which is the text being signed
+  function law(en, es) { return { kind: 'p', text: [en, es, en] }; }
+  function lawOpt(value, en, es) { return [value, es, en, true]; }
+  function tick(name, en, es, o) { return Object.assign({ kind: 'single', name: name, label: [en, es, en] }, o); }
+  function money(name, en, es, o) { return f(name, en, es, Object.assign({ mode: 'decimal', pattern: '[0-9,]+([.][0-9]{1,2})?', orig: true, prefix: '$' }, o)); }
+  function count(name, en, es, o) { return f(name, en, es, Object.assign({ mode: 'numeric', pattern: '[0-9]{1,2}', orig: true }, o)); }
+  function links() { return { kind: 'links', links: [].slice.call(arguments) }; }
+  function group(o, items) { return Object.assign({ kind: 'group', items: items }, o); }
   var REQ = { required: true };
   var SSN = '[0-9]{3}-?[0-9]{2}-?[0-9]{4}';
   function req(o) { return Object.assign({ required: true }, o); }
@@ -85,10 +94,7 @@
       many('documents_ready', 'Check the documents you already have ready. HR will complete the rest with you.', 'Marque los documentos que ya tiene listos. Recursos Humanos completará los demás con usted.', [
         ['Resume', 'Currículum (si corresponde)', 'Resume (if applicable)'],
         ['Two Forms of Identification', 'Dos formas de identificación'],
-        ['I-9', 'Verificación de elegibilidad de empleo (I-9)', 'Employment Eligibility Verification (I-9)'],
-        ['W-4', 'Certificado de retenciones del empleado (W-4)', 'Employee’s Withholding Certificate (W-4)'],
         ['W-9', 'Solicitud de número de identificación del contribuyente y certificación (W-9)', 'Request for Taxpayer Identification Number and Certification (W-9)'],
-        ['State Withholding Form', 'Formulario de retención estatal (si corresponde: G-4, GA / A-4, AL)', 'State Withholding Form (if applicable: G-4, GA / A-4, AL)'],
         ['Background Check Authorization', 'Autorización de verificación de antecedentes', 'Background Check Authorization Form']
       ], { stack: true })
     ] },
@@ -99,7 +105,7 @@
       f('address', 'Address', 'Dirección', req({ auto: 'street-address' })),
       row(f('city', 'City', 'Ciudad', req({ auto: 'address-level2' })), drop('state', 'State', 'Estado', STATES, req({ auto: 'address-level1' })),
         f('zip', 'ZIP', 'Código postal', req({ auto: 'postal-code', mode: 'numeric' }))),
-      row(f('phone', 'Phone', 'Teléfono', req({ type: 'tel', auto: 'tel' })), f('email', 'Email', 'Correo electrónico', { type: 'email', auto: 'email' })),
+      row(f('phone', 'Phone', 'Teléfono', req({ type: 'tel', auto: 'tel' })), f('email', 'Email', 'Correo electrónico', { type: 'email', auto: 'email', hint: ['Needed to complete your I-9 online', 'Necesario para completar su I-9 en línea'] })),
       row(f('date_available', 'Date Available', 'Fecha disponible', req({ type: 'date' })), drop('position', 'Position Applied For', 'Puesto que solicita', [
         ['Picker / Packer', 'Preparación y empaque (Picker/Packer)'],
         ['Warehouse Associate', 'Trabajador(a) de almacén'],
@@ -206,6 +212,138 @@
         f('contract_tax_id', 'Federal Tax ID (leave blank to use your SSN)', 'Número de identificación fiscal federal (déjelo en blanco para usar su Seguro Social)', { mode: 'numeric', pattern: '[0-9]{2}-?[0-9]{7}|' + SSN }),
         sign('sign_contract')
       ] }
+    ] },
+    { title: ['Form I-9, Employment Eligibility Verification', 'Formulario I-9, Verificación de elegibilidad de empleo'], hideIf: ['is_contractor', 'Yes'], items: [
+      p('You complete the I-9 on the U.S. government’s E-Verify+ website, not on this page. After you accept the job, HR starts your case and E-Verify sends a link to the email address you entered above.',
+        'El I-9 se completa en el sitio E-Verify+ del gobierno de los EE. UU., no en esta página. Después de que acepte el empleo, Recursos Humanos inicia su caso y E-Verify envía un enlace al correo electrónico que escribió arriba.'),
+      p('Finish your part no later than your first day of work. You choose which acceptable documents to use, and HR will examine them within 3 business days of your first day.',
+        'Termine su parte a más tardar su primer día de trabajo. Usted elige qué documentos aceptables usar, y Recursos Humanos los examinará dentro de los 3 días hábiles posteriores a su primer día.')
+    ] },
+    { title: ['State Tax Withholding', 'Retención de impuestos estatales'], hideIf: ['is_contractor', 'Yes'], items: [
+      pick('work_state', 'Which state will you work in?', '¿En qué estado va a trabajar?', [['Georgia', 'Georgia'], ['Alabama', 'Alabama'], ['Other', 'Otro']], REQ),
+      p('The state where you work decides the form, not the state where you live. Ask HR if you are not sure.',
+        'El formulario depende del estado donde trabaja, no del estado donde vive. Pregunte a Recursos Humanos si no está seguro(a).'),
+      group({ showIf: ['work_state', 'Other'] }, [p('HR will give you the form for your state.', 'Recursos Humanos le dará el formulario de su estado.')]),
+      group({ showIf: ['work_state', 'Georgia'] }, [
+        h('Georgia Form G-4 (Rev. 06/03/26)', 'Formulario G-4 de Georgia (Rev. 06/03/26)'),
+        links(['forms/ga-g4.pdf#page=2', 'Read the official instructions before completing Lines 3–8 (PDF)', 'Lea las instrucciones oficiales antes de completar las líneas 3 a 8 (PDF, en inglés)']),
+        { kind: 'identity' },
+        group({ offIf: [['ga4_exempt_a', 'Yes'], ['ga4_exempt_b', 'Yes']], plain: true }, [
+          pick('ga4_status', '3. MARITAL STATUS', '3. ESTADO CIVIL', [
+            lawOpt('A - Single', 'A. Single', 'A. Soltero(a)'),
+            lawOpt('B - Married, both spouses working', 'B. Married Filing Separate or Married Filing Joint, both spouses working', 'B. Casado(a) que declara por separado, o casado(a) que declara en conjunto y ambos cónyuges trabajan'),
+            lawOpt('C - Married, one spouse working', 'C. Married Filing Joint, one spouse working', 'C. Casado(a) que declara en conjunto y solo un cónyuge trabaja'),
+            lawOpt('D - Head of Household', 'D. Head of Household', 'D. Cabeza de familia')], req({ stack: true })),
+          count('ga4_dependents', '4. DEPENDENT ALLOWANCES', '4. DESCUENTOS POR DEPENDIENTES'),
+          h('5. Georgia Adjustments Allowance: Worksheet for Calculating Additional Allowances', '5. Descuentos por ajustes de Georgia: hoja de cálculo para descuentos adicionales'),
+          p('Most people leave this worksheet blank. It must be completed to claim Line 5. The totals are calculated for you.',
+            'La mayoría de las personas deja esta hoja en blanco. Debe completarse para reclamar la línea 5. Los totales se calculan automáticamente.'),
+          money('ga4_ws_a', 'A. Federal Estimated Itemized Deductions (If Itemizing Deductions)', 'A. Deducciones federales detalladas estimadas (si detalla deducciones)'),
+          drop('ga4_ws_b', 'B. Georgia Standard Deduction (enter one)', 'B. Deducción estándar de Georgia (elija una)', [
+            ['Single/Head of Household $15,000', 'Soltero(a)/Cabeza de familia $15,000'],
+            ['Married Filing Joint $30,000', 'Casado(a) que declara en conjunto $30,000'],
+            ['Married Filing Separate $15,000', 'Casado(a) que declara por separado $15,000']]),
+          money('ga4_ws_c', 'C. Subtract Line B from Line A (If zero or less, enter zero)', 'C. Reste la línea B de la línea A (si es cero o menos, anote cero)', { readonly: true }),
+          money('ga4_ws_d', 'D. Allowable Georgia Adjustments to Federal Adjusted Gross Income', 'D. Ajustes de Georgia permitidos al ingreso bruto ajustado federal'),
+          money('ga4_ws_e', 'E. Add the Amounts on Lines C and D', 'E. Sume las cantidades de las líneas C y D', { readonly: true }),
+          money('ga4_ws_f', 'F. Estimate of Taxable Income not Subject to Withholding', 'F. Estimación de ingresos tributables no sujetos a retención'),
+          money('ga4_ws_g', 'G. Subtract Line F from Line E (if zero or less, stop here)', 'G. Reste la línea F de la línea E (si es cero o menos, deténgase aquí)', { readonly: true }),
+          count('ga4_ws_h', 'H. Divide the Amount on Line G by $5,000. This is the number of Georgia Adjustments Allowances you can claim (Line 5). If the remainder is over $2,500 round up', 'H. Divida la cantidad de la línea G entre $5,000. Este es el número de descuentos por ajustes de Georgia que puede reclamar (línea 5). Si el residuo es mayor de $2,500, redondee hacia arriba', { readonly: true, pattern: '' }),
+          money('ga4_additional', '6. ADDITIONAL WITHHOLDING', '6. RETENCIÓN ADICIONAL'),
+          count('ga4_total', '7. TOTAL ALLOWANCES (Total of Lines 4 and 5). The letter used is the marital status you chose on Line 3', '7. TOTAL DE DESCUENTOS (total de las líneas 4 y 5). La letra usada es el estado civil que eligió en la línea 3', { readonly: true, pattern: '' })
+        ]),
+        h('8. EXEMPT', '8. EXENTO'),
+        law('(Do not complete Lines 4 - 7 if claiming exempt) Read the Line 8 instructions before completing this section.', '(No complete las líneas 4 a 7 si reclama exención) Lea las instrucciones de la línea 8 antes de completar esta sección.'),
+        tick('ga4_exempt_a', 'a) I claim exemption from withholding because I incurred no Georgia income tax liability last year and I do not expect to have a Georgia income tax liability this year.',
+          'a) Reclamo exención de la retención porque no tuve obligación de impuesto sobre la renta de Georgia el año pasado y no espero tenerla este año.'),
+        tick('ga4_exempt_b', 'b) I certify that I am not subject to Georgia withholding because I meet the conditions set forth under the Servicemembers Civil Relief Act as provided in the instructions. The states of residence must be the same to be exempt.',
+          'b) Certifico que no estoy sujeto(a) a la retención de Georgia porque cumplo las condiciones de la Ley de Ayuda Civil para Miembros del Servicio Militar indicadas en las instrucciones. Los estados de residencia deben ser iguales para estar exento.'),
+        group({ showIf: ['ga4_exempt_b', 'Yes'], plain: true }, [row(
+          drop('ga4_my_state', 'My state of residence is', 'Mi estado de residencia es', STATES, REQ),
+          drop('ga4_spouse_state', 'My spouse’s (servicemember) state of residence is', 'El estado de residencia de mi cónyuge (militar) es', STATES, REQ))]),
+        sign('sign_ga4', ['I certify under penalty of perjury that I am entitled to the number of withholding allowances or the exemption from withholding status claimed on this Form G-4. Also, I authorize my employer to deduct per pay period the additional amount listed above.',
+          'Certifico bajo pena de perjurio que tengo derecho al número de descuentos de retención o a la exención de retención que reclamo en este Formulario G-4. También autorizo a mi empleador a descontar en cada período de pago la cantidad adicional indicada arriba.'])
+      ]),
+      group({ showIf: ['work_state', 'Alabama'] }, [
+        h('Alabama Form A4 (Rev. 4/2025)', 'Formulario A4 de Alabama (Rev. 4/2025)'),
+        links(['forms/al-a4.pdf', 'Official Form A4 (PDF)', 'Formulario A4 oficial (PDF, en inglés)']),
+        { kind: 'identity' },
+        law('In the event the employee inflates the number of exemptions allowed by this Chapter on Form A4, the employee shall pay a penalty of five hundred dollars ($500) for such action pursuant to Section 40-29-75.',
+          'Si el empleado infla el número de exenciones permitidas en el Formulario A4, deberá pagar una multa de quinientos dólares ($500) conforme a la Sección 40-29-75.'),
+        pick('al4_exemption', 'Lines 1–3. How to claim your withholding exemptions', 'Líneas 1 a 3. Cómo reclamar sus exenciones de retención', [
+          lawOpt('0 - No personal exemption', '“0”: You claim no personal exemption for yourself and wish to withhold at the highest rate', '“0”: No reclama exención personal y desea que se le retenga a la tasa más alta'),
+          lawOpt('S - Single', '“S”: SINGLE. A $1,500 personal exemption is allowed', '“S”: SOLTERO(A). Se permite una exención personal de $1,500'),
+          lawOpt('MS - Married filing separately', '“MS”: MARRIED FILING SEPARATELY. A $1,500 personal exemption is allowed', '“MS”: CASADO(A) QUE DECLARA POR SEPARADO. Se permite una exención personal de $1,500'),
+          lawOpt('M - Married', '“M”: MARRIED, claiming an exemption for both yourself and your spouse. A $3,000 personal exemption is allowed', '“M”: CASADO(A), y reclama una exención para usted y su cónyuge. Se permite una exención personal de $3,000'),
+          lawOpt('H - Head of family', '“H”: Single with qualifying dependents and claiming the HEAD OF FAMILY exemption. A $3,000 personal exemption is allowed', '“H”: Soltero(a) con dependientes calificados que reclama la exención de CABEZA DE FAMILIA. Se permite una exención personal de $3,000')
+        ], req({ stack: true })),
+        count('al4_dependents', '4. Number of dependents (other than spouse) that you will provide more than one-half of the support for during the year. See dependent qualification below.',
+          '4. Número de dependientes (sin contar a su cónyuge) a quienes dará más de la mitad de su sustento durante el año. Vea abajo quién califica como dependiente.'),
+        law('To qualify as your dependent, a person must receive more than one-half of his or her support from you for the year and must be related to you as follows: your son or daughter (including legally adopted children), grandchild, stepson, stepdaughter, son-in-law, or daughter-in-law; your father, mother, grandparent, stepfather, stepmother, father-in-law, or mother-in-law; your brother, sister, stepbrother, stepsister, half-brother, half-sister, brother-in-law, or sister-in-law; your uncle, aunt, nephew, or niece (but only if related by blood).',
+          'Para calificar como su dependiente, una persona debe recibir de usted más de la mitad de su sustento durante el año y ser su: hijo(a) (incluso adoptado legalmente), nieto(a), hijastro(a), yerno o nuera; padre, madre, abuelo(a), padrastro, madrastra, suegro o suegra; hermano(a), hermanastro(a), medio hermano(a), cuñado(a); tío(a) o sobrino(a) (solo si son parientes de sangre).'),
+        money('al4_additional', '5. Additional amount, if any, you want deducted each pay period', '5. Cantidad adicional, si la hay, que desea que se le descuente en cada período de pago'),
+        sign('sign_al4', ['Under penalties of perjury, I certify that I have examined this certificate and to the best of my knowledge and belief, it is true, correct, and complete.',
+          'Bajo pena de perjurio, certifico que he examinado este certificado y que, a mi leal saber y entender, es verdadero, correcto y completo.'])
+      ])
+    ] },
+    // IRS Pub. 15-T: keep the W-4 wording exact, nothing hidden behind toggles, and its signature the last entry of the whole packet
+    { title: ['Form W-4 (2027), Employee’s Withholding Certificate', 'Formulario W-4 (2027), Certificado de Retenciones del Empleado'], hideIf: ['is_contractor', 'Yes'], items: [
+      law('Complete Form W-4 so that your employer can withhold the correct federal income tax from your pay. Your withholding is subject to review by the IRS.',
+        'Complete el Formulario W-4 para que su empleador pueda retener la cantidad correcta del impuesto federal sobre los ingresos de su paga. La cantidad de la retención de impuestos está sujeta a revisión por el IRS.'),
+      links(['forms/w4-2027.pdf#page=3', 'General instructions (PDF)', 'Instrucciones generales (PDF, en inglés)'],
+        ['forms/w4-2027.pdf#page=4', 'Multiple Jobs Worksheet', 'Hoja de trabajo para múltiples empleos'],
+        ['forms/w4-2027.pdf#page=5', 'Credits Worksheet', 'Hoja de trabajo para créditos'],
+        ['forms/w4-2027.pdf#page=7', 'Deductions Worksheet', 'Hoja de trabajo para deducciones'],
+        ['https://www.irs.gov/pub/irs-pdf/fw4.pdf', 'Form W-4 on IRS.gov', 'Formulario W-4 en IRS.gov']),
+      h('Step 1: Personal Information', 'Paso 1: Información personal'),
+      { kind: 'identity' },
+      law('Does your name match the name on your social security card? If not, to ensure you get credit for your earnings, contact SSA at 800-772-1213 or go to www.ssa.gov.',
+        '¿Coincide su nombre con el nombre en su tarjeta de Seguro Social? De no ser así, para asegurarse de que se le acrediten sus ganancias, comuníquese con la Administración del Seguro Social (SSA) al 800-772-1213 o acceda a www.ssa.gov/es.'),
+      group({ offIf: [['w4_exempt', 'Yes']], plain: true }, [
+        pick('w4_status', 'Step 1(c): Filing status', 'Paso 1(c): Estado civil para la declaración', [
+          lawOpt('Single or Married filing separately', 'Single or Married filing separately', 'Soltero o Casado que presenta una declaración por separado'),
+          lawOpt('Married filing jointly or Qualifying surviving spouse', 'Married filing jointly or Qualifying surviving spouse', 'Casado que presenta una declaración conjunta o Cónyuge sobreviviente que reúne los requisitos'),
+          lawOpt('Head of household', 'Head of household (Check only if you’re unmarried and pay more than half the costs of keeping up a home for yourself and a qualifying individual.)', 'Cabeza de familia (Marque solamente si no está casado y paga más de la mitad del costo de mantener una vivienda para usted y una persona calificada).')
+        ], req({ stack: true })),
+        law('Caution: To claim certain credits or deductions on your tax return, you (and/or your spouse if married filing jointly) are required to have a social security number valid for employment. See the general instructions for more information.',
+          'Precaución: Para reclamar ciertos créditos o deducciones en su declaración de impuestos, usted (y/o su cónyuge, si es casado que presenta una declaración conjunta) tiene que tener un número de Seguro Social válido para trabajar. Vea las instrucciones generales para más información.'),
+        tick('w4_nonresident', 'I am a nonresident alien (NRA) for tax purposes. See Notice 1392 before completing this form.', 'Soy extranjero(a) no residente (NRA) para fines de impuestos. Vea el Aviso 1392 antes de completar este formulario.'),
+        links(['https://www.irs.gov/pub/irs-pdf/n1392.pdf', 'Notice 1392', 'Aviso 1392 (PDF, en inglés)']),
+        law('TIP: Consider using the estimator at www.irs.gov/W4App to determine the most accurate withholding for the rest of the year if you: are completing this form after the beginning of the year; expect to work only part of the year; or have changes during the year in your marital status, number of jobs for you (and/or your spouse if married filing jointly), dependents, other income (not from jobs), deductions, or credits. Have your most recent pay stub(s) from this year available when using the estimator. At the beginning of next year, use the estimator again to recheck your withholding.',
+          'CONSEJO: Considere usar el estimador de retención de impuestos en www.irs.gov/W4AppSP para calcular su retención con mayor precisión para el resto del año si: está completando este formulario después del comienzo del año; espera trabajar sólo parte del año; o tiene cambios durante el año en su estado civil, número de trabajos para usted (y/o su cónyuge, si es casado que presenta una declaración conjunta), dependientes, otros ingresos (no provenientes de trabajos), deducciones o créditos. Tenga disponible(s) su(s) talón(es) de cheque(s) más reciente(s) de este año cuando use el estimador. A comienzos del próximo año, use el estimador para volver a comprobar su retención.'),
+        law('Complete Steps 2–4 ONLY if they apply to you; otherwise, skip to Step 5. See the general instructions for more information on each step, who can claim exemption from withholding, and when to use the estimator at www.irs.gov/W4App.',
+          'Complete los Pasos 2 a 4 SOLAMENTE si le aplican a usted; de lo contrario, siga al Paso 5. Vea las instrucciones generales para más información sobre cada paso, quién puede reclamar la exención de la retención y cuándo usar el estimador en www.irs.gov/W4AppSP.'),
+        h('Step 2: Multiple Jobs or Spouse Works', 'Paso 2: Personas con múltiples empleos o con cónyuges que trabajan'),
+        law('Complete this step if you (1) hold more than one job at a time, or (2) are married filing jointly and your spouse also works. The correct amount of withholding depends on income earned from all of these jobs. Do only one of the following.',
+          'Complete este paso si (1) tiene más de un empleo a la vez o (2) está casado y presenta una declaración conjunta y su cónyuge también trabaja. La cantidad correcta de retención depende de los ingresos obtenidos de todos los empleos. Tome sólo una de las siguientes opciones:'),
+        law('(a) Use the estimator at www.irs.gov/W4App for the most accurate withholding for this step (and Steps 3–4). If you or your spouse have self-employment income, use this option; or',
+          '(a) Use el estimador en www.irs.gov/W4AppSP para calcular su retención con la mayor precisión en este paso (y en los Pasos 3 a 4). Si usted o su cónyuge tiene ingresos del trabajo por cuenta propia, use esta opción; o'),
+        law('(b) Use the Multiple Jobs Worksheet and enter the result in Step 4(c) below; or', '(b) Use la Hoja de Trabajo para Múltiples Empleos y anote el resultado en el Paso 4(c) a continuación; o'),
+        tick('w4_two_jobs', '(c) If there are only two jobs total, you may check this box. Do the same on Form W-4 for the other job. This option is generally more accurate than Step 2(b) if pay at the lower paying job is more than half of the pay at the higher paying job. Otherwise, Step 2(b) is more accurate',
+          '(c) Si sólo hay dos empleos en total, puede marcar este recuadro. Haga lo mismo en el Formulario W-4 para el otro empleo. Esta opción es, por lo general, más precisa que el Paso 2(b) si el pago del empleo con la paga más baja es mayor que la mitad del pago del empleo con la paga más alta. De lo contrario, el Paso 2(b) es la opción más precisa'),
+        law('Complete Steps 3–4(b) on Form W-4 for only ONE of these jobs. Leave those steps blank for the other jobs. (Your withholding will be most accurate if you complete Steps 3–4(b) on the Form W-4 for the highest paying job.)',
+          'Complete los Pasos 3 a 4(b) en el Formulario W-4 para sólo UNO de sus empleos. Deje esos pasos en blanco para los otros empleos. (Su retención será más precisa si completa los Pasos 3 a 4(b) en el Formulario W-4 para el empleo con la paga más alta).'),
+        h('Step 3: Credits', 'Paso 3: Créditos'),
+        law('If your total income will be $200,000 or less ($400,000 or less if married filing jointly):', 'Si su ingreso total será $200,000 o menos ($400,000 o menos, si es casado que presenta una declaración conjunta):'),
+        money('w4_children', '(a) Multiply the number of qualifying children under age 17 by $2,300', '(a) Multiplique el número de hijos calificados menores de 17 años de edad por $2,300'),
+        money('w4_other_dependents', '(b) Multiply the number of other dependents by $500', '(b) Multiplique el número de otros dependientes por $500'),
+        money('w4_credits', 'If you do not expect to claim any other credits, add the amounts from Steps 3(a) and 3(b) and enter the total here. Otherwise, use the Credits Worksheet',
+          'Si no espera reclamar otros créditos, sume las cantidades de los Pasos 3(a) y 3(b) y anote el total aquí. De lo contrario, use la Hoja de Trabajo para Créditos'),
+        h('Step 4: Other Adjustments', 'Paso 4: Otros ajustes'),
+        money('w4_other_income', '(a) Other income (not from jobs). If you want tax withheld for other income you expect this year that won’t have withholding, enter the total expected amount of other income here. This may include self-employment, interest, dividends, and retirement income',
+          '(a) Otros ingresos (no provenientes de trabajos). Si desea que se le retengan impuestos por otros ingresos que espera este año que no tendrán retenciones, anote aquí la cantidad total de los otros ingresos. Esto puede incluir ingresos del trabajo por cuenta propia, intereses, dividendos e ingresos por jubilación'),
+        money('w4_deductions', '(b) Deductions. Use the Deductions Worksheet to determine the amount of deductions you may claim, which will reduce your withholding. (If you skip this line, your withholding will be based on the standard deduction.) Enter the result here',
+          '(b) Deducciones. Use la Hoja de Trabajo para Deducciones para determinar la cantidad de las deducciones que puede reclamar, lo cual reducirá su retención. (Si omite esta línea, su retención se basará en la deducción estándar). Anote el resultado aquí'),
+        money('w4_extra', '(c) Extra withholding. Enter any additional tax you want withheld each pay period', '(c) Retención adicional. Anote todo impuesto adicional que desee que se le retenga en cada período de pago')
+      ]),
+      h('Exempt from withholding', 'Exento de la retención'),
+      tick('w4_exempt', 'I claim exemption from withholding for 2027, and I certify that I meet both of the conditions for exemption for 2027. See Exemption from withholding in the general instructions. I understand I will need to submit a new Form W-4 for 2028',
+        'Reclamo exención de la retención para 2027 y certifico que cumplo con ambas condiciones para la exención para 2027. Vea Exención de la retención en las instrucciones generales. Entiendo que necesitaré completar un nuevo Formulario W-4 para 2028'),
+      law('The two conditions: you had no federal income tax liability in 2026 and you expect to have no federal income tax liability in 2027.',
+        'Las dos condiciones: no tuvo obligación de impuesto federal sobre los ingresos en 2026 y espera no tenerla en 2027.'),
+      h('Step 5: Sign Here', 'Paso 5: Firme aquí'),
+      sign('sign_w4', ['Under penalties of perjury, I declare that this certificate, to the best of my knowledge and belief, is true, correct, and complete.',
+        'Bajo pena de perjurio, declaro que este certificado, a mi leal saber y entender, es verídico, correcto y completo.'])
     ] }
   ];
 
@@ -218,20 +356,25 @@
     year: ['Year', 'Año'],
     signLabel: ['Signature (type your full legal name)', 'Firma (escriba su nombre legal completo)'],
     signAgree: ['I agree that typing my name above is my electronic signature.', 'Acepto que escribir mi nombre arriba es mi firma electrónica.'],
+    signAgreeBelow: ['I agree that typing my name below is my electronic signature.', 'Acepto que escribir mi nombre abajo es mi firma electrónica.'],
     date: ['Date', 'Fecha'],
     submit: ['Submit Forms', 'Enviar formularios'],
     sending: ['Sending…', 'Enviando…'],
     invalid: ['Some required answers are missing or not in the right format. The first one is highlighted.', 'Faltan respuestas obligatorias o alguna no tiene el formato correcto. La primera está señalada.'],
     failed: ['Your forms could not be saved. Your answers are still on this page. Please try again, or call 678-861-4933.',
       'No se pudieron guardar sus formularios. Sus respuestas siguen en esta página. Inténtelo de nuevo o llame al 678-861-4933.'],
-    done: ['Thank you. Your forms were received. HR will contact you about the remaining documents.',
-      'Gracias. Recibimos sus formularios. Recursos Humanos se comunicará con usted sobre los documentos restantes.']
+    done: ['Thank you. Your forms were received. HR will contact you about the remaining documents. Watch your email for the I-9 link from E-Verify.',
+      'Gracias. Recibimos sus formularios. Recursos Humanos se comunicará con usted sobre los documentos restantes. Esté pendiente de su correo electrónico para el enlace del I-9 de E-Verify.'],
+    copy: ['Save my copy: ', 'Guardar mi copia: '],
+    identity: ['Name, address and Social Security number on this form (from section 2):', 'Nombre, dirección y número de Seguro Social en este formulario (de la sección 2):'],
+    jurat: ['By signing this form you make the following declaration:', 'Al firmar este formulario, usted hace la siguiente declaración:']
   };
 
   var form = document.getElementById('ob-form');
   var lang = 0; // index into every [English, Spanish] pair
   var texts = []; // [node, pair] for everything that follows the language
-  var conditions = []; // [element, fieldName, value]
+  var conditions = []; // [element, 'show' | 'hide' | 'off', [[fieldName, value], ...]]
+  var identities = []; // where the tax forms repeat the name, address and SSN typed in section 2
 
   function el(tag, cls, parent) {
     var n = document.createElement(tag);
@@ -240,9 +383,13 @@
     return n;
   }
   function say(node, pair) { texts.push([node, pair]); return node; }
+  function write(node, pair) {
+    node.textContent = pair[lang];
+    if (lang && pair[2]) { var o = el('small', 'ob-orig', node); o.lang = 'en'; o.textContent = pair[2]; }
+  }
   function label(parent, item, tag, cls) {
     var wrap = el(tag || 'span', cls, parent);
-    say(el('span', '', wrap), item.label);
+    say(el('span', '', wrap), item.orig ? [item.label[0], item.label[1], item.label[0]] : item.label);
     if (item.required) { var s = el('span', 'ob-req', wrap); s.textContent = ' *'; s.setAttribute('aria-hidden', 'true'); }
   }
   function check(parent, type, name, value, pair, required) {
@@ -265,10 +412,21 @@
   function render(item, parent) {
     var box;
     if (item.kind === 'row' || item.kind === 'group') {
-      box = el('div', item.kind === 'row' ? 'ob-row' : 'ob-section ob-sub', parent);
+      box = el('div', item.kind === 'row' ? 'ob-row' : item.plain ? 'ob-plain' : 'ob-section ob-sub', parent);
       item.items.forEach(function (c) { render(c, box); });
     } else if (item.kind === 'h3' || item.kind === 'p') {
       box = say(el(item.kind, '', parent), item.text);
+    } else if (item.kind === 'links') {
+      box = el('p', 'ob-links', parent);
+      item.links.forEach(function (l) {
+        var a = say(el('a', '', box), [l[1], l[2]]);
+        a.href = l[0].indexOf('https:') === 0 ? l[0] : '/onboarding/' + l[0];
+        a.target = '_blank'; a.rel = 'noopener';
+      });
+    } else if (item.kind === 'identity') {
+      box = el('div', 'ob-identity', parent);
+      say(el('p', '', box), UI.identity);
+      identities.push(el('p', '', box));
     } else if (item.kind === 'single') {
       box = el('div', '', parent);
       check(box, 'checkbox', item.name, 'Yes', item.label);
@@ -278,7 +436,7 @@
       var opts = el('div', 'ob-opts' + (item.stack ? ' stack' : ''), box);
       item.options.forEach(function (o) {
         // option = [saved value, Spanish text, English text if it differs from the saved value]
-        var c = check(opts, item.kind === 'radio' ? 'radio' : 'checkbox', item.name, o[0], [o[2] || o[0], o[1]], item.kind === 'radio' && item.required);
+        var c = check(opts, item.kind === 'radio' ? 'radio' : 'checkbox', item.name, o[0], [o[2] || o[0], o[1], o[3] && o[2]], item.kind === 'radio' && item.required);
         if (o[0] === item.initial) c.checked = true;
       });
     } else if (item.kind === 'select') {
@@ -294,8 +452,13 @@
       select(pair, item, UI.year, item.years);
     } else if (item.kind === 'sign') {
       box = el('div', 'ob-sign', parent);
+      if (item.jurat) {
+        check(box, 'checkbox', item.name + '_agree', 'Yes', UI.signAgreeBelow, true);
+        say(el('p', '', box), UI.jurat);
+        say(el('p', 'ob-jurat', box), [item.jurat[0], item.jurat[1], item.jurat[0]]);
+      }
       render(f(item.name, UI.signLabel[0], UI.signLabel[1], REQ), box);
-      check(box, 'checkbox', item.name + '_agree', 'Yes', UI.signAgree, true);
+      if (!item.jurat) check(box, 'checkbox', item.name + '_agree', 'Yes', UI.signAgree, true);
       var d = el('p', '', box);
       say(el('span', '', d), UI.date);
       d.appendChild(document.createTextNode(': ' + new Date().toLocaleDateString('en-US')));
@@ -308,9 +471,12 @@
       i.autocomplete = item.auto || 'off';
       if (item.mode) i.inputMode = item.mode;
       if (item.pattern) i.pattern = item.pattern;
+      if (item.readonly) { i.readOnly = true; i.tabIndex = -1; }
+      if (item.prefix) { var m = el('span', 'ob-money'); box.replaceChild(m, i); m.textContent = item.prefix; m.appendChild(i); }
       if (item.hint) say(el('small', 'ob-hint', box), item.hint);
     }
-    if (item.showIf) conditions.push([box, item.showIf[0], item.showIf[1]]);
+    if (item.showIf) conditions.push([box, 'show', [item.showIf]]);
+    if (item.offIf) conditions.push([box, 'off', item.offIf]);
   }
 
   SECTIONS.forEach(function (s, n) {
@@ -319,6 +485,7 @@
     h2.appendChild(document.createTextNode((n + 1) + ') '));
     say(el('span', '', h2), s.title);
     s.items.forEach(function (i) { render(i, sec); });
+    if (s.hideIf) conditions.push([sec, 'hide', [s.hideIf]]);
   });
   var error = el('p', 'ob-error', form);
   error.setAttribute('role', 'alert');
@@ -328,18 +495,50 @@
 
   function applyLang() {
     document.documentElement.lang = lang ? 'es' : 'en';
-    texts.forEach(function (t) { t[0].textContent = t[1][lang]; });
+    texts.forEach(function (t) { write(t[0], t[1]); });
     document.querySelectorAll('#ob-lang .lang-opt').forEach(function (o) {
       o.classList.toggle('active', o.getAttribute('data-lang') === (lang ? 'es' : 'en'));
     });
   }
-  // Hidden questions are disabled, so they are neither required nor sent
+  function chosen(name, value) {
+    return [].some.call(form.querySelectorAll('[name="' + name + '"]'), function (i) {
+      return i.value === value && (i.tagName === 'SELECT' || i.checked);
+    });
+  }
+  // Hidden or switched-off questions are disabled, so they are neither required nor sent
   function applyConditions() {
     conditions.forEach(function (c) {
-      var on = new FormData(form).getAll(c[1]).indexOf(c[2]) !== -1;
-      c[0].hidden = !on;
-      c[0].querySelectorAll('input,select,textarea').forEach(function (i) { i.disabled = !on; });
+      var met = c[2].some(function (t) { return chosen(t[0], t[1]); });
+      if (c[1] === 'off') c[0].classList.toggle('ob-off', met);
+      else c[0].hidden = c[1] === 'show' ? !met : met;
     });
+    form.querySelectorAll('input,select,textarea').forEach(function (i) { i.disabled = !!i.closest('[hidden],.ob-off'); });
+  }
+
+  function field(name) { return form.querySelector('[name="' + name + '"]'); }
+  function num(name) { return parseFloat((/[\d,.]+$/.exec(field(name).value) || ['0'])[0].replace(/,/g, '')) || 0; }
+  function put(name, n) { field(name).value = n === '' ? '' : (Math.round(n * 100) / 100).toLocaleString('en-US'); }
+  function calculate(e) {
+    var name = e && e.target.name;
+    identities.forEach(function (n) {
+      var v = {};
+      ['first_name', 'middle_name', 'last_name', 'address', 'city', 'state', 'zip', 'ssn'].forEach(function (k) { v[k] = field(k).value.trim(); });
+      n.textContent = [[v.first_name, v.middle_name, v.last_name].filter(Boolean).join(' '), v.address,
+        [v.city, v.state, v.zip].filter(Boolean).join(' '), v.ssn].filter(Boolean).join(' · ') || '—';
+    });
+    // Step 3 total: filled in only from 3(a) and 3(b), and still editable for people who claim other credits
+    if (name === 'w4_children' || name === 'w4_other_dependents') put('w4_credits', num('w4_children') + num('w4_other_dependents') || '');
+    // G-4 worksheet
+    var used = ['ga4_ws_a', 'ga4_ws_d', 'ga4_ws_f'].some(function (k) { return field(k).value; });
+    field('ga4_ws_b').required = !!field('ga4_ws_a').value;
+    var c = field('ga4_ws_a').value && field('ga4_ws_b').value ? Math.max(0, num('ga4_ws_a') - num('ga4_ws_b')) : 0;
+    var sum = c + num('ga4_ws_d'), g = Math.max(0, sum - num('ga4_ws_f'));
+    var h5 = Math.floor(g / 5000) + (g % 5000 > 2500 ? 1 : 0);
+    put('ga4_ws_c', used ? c : ''); put('ga4_ws_e', used ? sum : ''); put('ga4_ws_g', used ? g : ''); put('ga4_ws_h', used ? h5 : '');
+    put('ga4_total', used || field('ga4_dependents').value ? num('ga4_dependents') + h5 : '');
+    var spouse = field('ga4_spouse_state');
+    spouse.setCustomValidity(spouse.value && spouse.value !== field('ga4_my_state').value
+      ? ['Both states must be the same to claim this exemption.', 'Los dos estados deben ser iguales para reclamar esta exención.'][lang] : '');
   }
 
   say(document.getElementById('ob-title'), UI.title);
@@ -349,7 +548,7 @@
   say(document.getElementById('ob-done'), UI.done);
   function setText(node, pair) {
     texts.forEach(function (t) { if (t[0] === node) t[1] = pair; });
-    node.textContent = pair[lang];
+    write(node, pair);
   }
 
   // ?lang=es lets HR send a link that opens in Spanish
@@ -362,8 +561,30 @@
     applyLang();
   });
   form.addEventListener('change', applyConditions);
+  form.addEventListener('input', calculate);
   applyConditions();
+  calculate();
   applyLang();
+
+  // The sheet keeps every answer, so an old browser that cannot make the PDFs still submits; the row then says the PDF is missing
+  function taxForms(data) {
+    if (!data.has('sign_w4')) return Promise.resolve([]);
+    var d = {};
+    data.forEach(function (v, k) { d[k] = v; });
+    var today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit' });
+    return import('/onboarding/tax-pdf.js').then(function (m) {
+      var jobs = [['w4_pdf', 'W-4.pdf', m.fillW4]];
+      if (d.sign_ga4) jobs.push(['state_pdf', 'Georgia G-4.pdf', m.fillG4]);
+      if (d.sign_al4) jobs.push(['state_pdf', 'Alabama A-4.pdf', m.fillA4]);
+      return Promise.all(jobs.map(function (j) {
+        return j[2](d, today).then(function (bytes) {
+          var bin = '';
+          for (var i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+          return { field: j[0], name: j[1], base64: btoa(bin), blob: new Blob([bytes], { type: 'application/pdf' }) };
+        });
+      }));
+    }).catch(function (err) { console.error('Tax PDFs not created', err); return []; });
+  }
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -384,9 +605,16 @@
     data.append('form_type', 'onboarding');
     data.append('form_version', FORM_VERSION);
     data.append('lang', lang ? 'es' : 'en');
+    data.append('user_agent', navigator.userAgent);
     button.disabled = true;
     setText(button, UI.sending);
-    fetch(ENDPOINT, { method: 'POST', body: data })
+    var copies = [];
+    taxForms(data).then(function (files) {
+      copies = files;
+      // Text parts, not file parts: Apps Script only reads uploads sent as plain fields
+      files.forEach(function (t) { data.append(t.field, t.base64); });
+      return fetch(ENDPOINT, { method: 'POST', body: data });
+    })
       .then(function (res) { return res.json(); })
       .then(function (r) {
         // Requiring form === 'onboarding' catches an endpoint still running the script without this form
@@ -394,6 +622,11 @@
         form.hidden = true;
         document.getElementById('ob-intro').hidden = true;
         var done = document.getElementById('ob-done');
+        copies.forEach(function (t) {
+          var a = el('a', '', el('p', '', done));
+          a.href = URL.createObjectURL(t.blob); a.download = t.name;
+          a.textContent = UI.copy[lang] + t.name;
+        });
         done.hidden = false;
         done.focus();
       })

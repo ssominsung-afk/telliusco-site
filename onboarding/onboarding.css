@@ -29,3 +29,14 @@
 #ob-done { margin-top: 2rem; padding: 1.6rem; background: var(--green); color: var(--cream); font-size: 1.15rem; }
 .ob-main [hidden] { display: none; }
 .ob-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.ob-plain { display: grid; gap: 1.1rem; min-width: 0; }
+.ob-off { opacity: 0.45; }
+.ob-orig { display: block; margin-top: 0.25rem; font-weight: 400; font-size: 0.85em; opacity: 0.8; }
+.ob-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
+.ob-links a { color: var(--green); }
+.ob-identity { background: var(--cream-dim); padding: 0.9rem 1.2rem; overflow-wrap: anywhere; }
+.ob-identity p + p { font-weight: 700; }
+.ob-jurat { font-weight: 700; }
+.ob-money { display: flex; align-items: center; gap: 0.4rem; }
+.ob-main input[readonly] { background: var(--cream-dim) !important; }
+#ob-done a { color: inherit; }

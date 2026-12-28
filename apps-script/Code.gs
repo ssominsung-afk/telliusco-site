@@ -115,9 +115,46 @@ var ONBOARDING_FIELDS = [
   ['contract_mail_phone', '1099 Mail Phone'],
   ['contract_tax_id', '1099 Federal Tax ID'],
   ['sign_contract', 'Signature: Contractor'],
+  ['work_state', 'Work State'],
+  ['ga4_status', 'G-4 Marital Status'],
+  ['ga4_dependents', 'G-4 Line 4 Dependents'],
+  ['ga4_ws_a', 'G-4 Worksheet A'],
+  ['ga4_ws_b', 'G-4 Worksheet B'],
+  ['ga4_ws_c', 'G-4 Worksheet C'],
+  ['ga4_ws_d', 'G-4 Worksheet D'],
+  ['ga4_ws_e', 'G-4 Worksheet E'],
+  ['ga4_ws_f', 'G-4 Worksheet F'],
+  ['ga4_ws_g', 'G-4 Worksheet G'],
+  ['ga4_ws_h', 'G-4 Line 5 (Worksheet H)'],
+  ['ga4_additional', 'G-4 Line 6 Additional Withholding'],
+  ['ga4_total', 'G-4 Line 7 Total Allowances'],
+  ['ga4_exempt_a', 'G-4 Line 8a Exempt'],
+  ['ga4_exempt_b', 'G-4 Line 8b Exempt'],
+  ['ga4_my_state', 'G-4 8b State of Residence'],
+  ['ga4_spouse_state', 'G-4 8b Spouse State'],
+  ['sign_ga4', 'Signature: G-4'],
+  ['al4_exemption', 'A-4 Lines 1-3 Exemption'],
+  ['al4_dependents', 'A-4 Line 4 Dependents'],
+  ['al4_additional', 'A-4 Line 5 Additional Amount'],
+  ['sign_al4', 'Signature: A-4'],
+  ['w4_status', 'W-4 1(c) Filing Status'],
+  ['w4_nonresident', 'W-4 Nonresident Alien'],
+  ['w4_two_jobs', 'W-4 2(c) Two Jobs'],
+  ['w4_children', 'W-4 3(a) Children'],
+  ['w4_other_dependents', 'W-4 3(b) Other Dependents'],
+  ['w4_credits', 'W-4 Step 3 Total'],
+  ['w4_other_income', 'W-4 4(a) Other Income'],
+  ['w4_deductions', 'W-4 4(b) Deductions'],
+  ['w4_extra', 'W-4 4(c) Extra Withholding'],
+  ['w4_exempt', 'W-4 Exempt'],
+  ['sign_w4', 'Signature: W-4'],
   ['lang', 'Language'],
-  ['form_version', 'Form Version']
+  ['form_version', 'Form Version'],
+  ['user_agent', 'Browser']
 ];
+// Filled by the script, after the fields above
+var ONBOARDING_FILE_COLUMNS = ['W-4 PDF', 'State Form PDF', 'State Must Review'];
+var ONBOARDING_FOLDER_NAME = 'Telliusco Tax Forms (Confidential)';
 // Left blank for HR to fill in on the sheet
 var ONBOARDING_HR_COLUMNS = ['HR: Drug Screen Witness', 'HR: Telliusco Contract Signature', 'HR: Notes'];
 
@@ -205,13 +242,20 @@ function saveOnboarding(p) {
   if (!p.first_name || !p.last_name || !p.phone || !p.sign_certification) throw new Error('Missing required onboarding fields');
   var fullName = [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(' ');
 
+  var w4Url = p.sign_w4 ? saveTaxForm(p.w4_pdf, fullName + ' - W-4') : '';
+  var stateUrl = p.sign_ga4 ? saveTaxForm(p.state_pdf, fullName + ' - Georgia G-4')
+    : p.sign_al4 ? saveTaxForm(p.state_pdf, fullName + ' - Alabama A-4') : '';
+  // The states ask employers to send these in or call: G-4 exempt or over 14 allowances, A-4 with 8 or more dependents
+  var review = p.sign_ga4 && (p.ga4_exempt_a || p.ga4_exempt_b || Number(p.ga4_total) > 14) ? 'Mail G-4 to Georgia DOR'
+    : p.sign_al4 && Number(p.al4_dependents) >= 8 ? 'Verify A-4 with Alabama DOR' : '';
+
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var ss = getOrCreateOnboardingFile();
     var sheet = ss.getSheets()[0];
     var fileUrl = ss.getUrl();
-    sheet.appendRow([new Date()].concat(ONBOARDING_FIELDS.map(function (f) { return asPlainText(p[f[0]]); })));
+    sheet.appendRow([new Date()].concat(ONBOARDING_FIELDS.map(function (f) { return asPlainText(p[f[0]]); }), [w4Url, stateUrl, review]));
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
@@ -236,10 +280,34 @@ function getOrCreateOnboardingFile() {
   if (id) return SpreadsheetApp.openById(id);
   var ss = SpreadsheetApp.create(ONBOARDING_FILE_NAME);
   var sheet = ss.getSheets()[0];
-  sheet.appendRow(['Submitted'].concat(ONBOARDING_FIELDS.map(function (f) { return f[1]; }), ONBOARDING_HR_COLUMNS));
+  sheet.appendRow(['Submitted'].concat(ONBOARDING_FIELDS.map(function (f) { return f[1]; }), ONBOARDING_FILE_COLUMNS, ONBOARDING_HR_COLUMNS));
   sheet.setFrozenRows(1);
   props.setProperty('ONBOARDING_SPREADSHEET_ID', ss.getId());
   return ss;
+}
+
+// Returns the link for the sheet. A failure is written there instead: the row still holds every answer and signature
+function saveTaxForm(base64, name) {
+  if (!base64) return 'PDF missing: fill in from this row';
+  try {
+    var bytes = Utilities.base64Decode(base64);
+    if (Utilities.newBlob(bytes.slice(0, 5)).getDataAsString() !== '%PDF-') throw new Error('not a PDF');
+    var date = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    var safeName = name.slice(0, 150).replace(/[\r\n\/\\]+/g, ' ') + ' - ' + date + '.pdf';
+    return getOrCreateTaxFolder().createFile(Utilities.newBlob(bytes, 'application/pdf', safeName)).getUrl();
+  } catch (err) {
+    return 'PDF not saved: fill in from this row (' + String(err).slice(0, 200) + ')';
+  }
+}
+
+// Kept by id, not by name, so a folder someone else shared under the same name is never used
+function getOrCreateTaxFolder() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('ONBOARDING_FOLDER_ID');
+  if (id) return DriveApp.getFolderById(id);
+  var folder = DriveApp.createFolder(ONBOARDING_FOLDER_NAME);
+  props.setProperty('ONBOARDING_FOLDER_ID', folder.getId());
+  return folder;
 }
 
 // The page is public: the leading apostrophe stops Sheets running an answer such as =IMPORTXML(...) as a formula,
