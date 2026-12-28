@@ -7,11 +7,11 @@
 .ob-section p { margin: 0; }
 .ob-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 1.1rem; align-items: start; }
 .ob-field { display: grid; gap: 0.35rem; font-weight: 700; font-size: 0.95rem; min-width: 0; }
-.ob-main input:not([type=radio]):not([type=checkbox]), .ob-main textarea {
+.ob-main input:not([type=radio]):not([type=checkbox]), .ob-main select, .ob-main textarea {
   font: inherit; font-weight: 400; font-size: 1rem; width: 100%; min-width: 0; padding: 0.7rem 0.8rem;
   border: 1px solid var(--grey); background: var(--white); color: var(--ink); border-radius: 0;
 }
-.ob-main input:focus-visible, .ob-main textarea:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.ob-main input:focus-visible, .ob-main select:focus-visible, .ob-main textarea:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
 .ob-group { border: 0; min-width: 0; }
 .ob-group legend { font-weight: 700; font-size: 0.95rem; margin-bottom: 0.3rem; }
 .ob-opts { display: flex; flex-wrap: wrap; gap: 0.2rem 1.5rem; }

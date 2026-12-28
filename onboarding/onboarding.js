@@ -14,6 +14,7 @@
   function area(name, en, es, o) { return f(name, en, es, Object.assign({ kind: 'area' }, o)); }
   function pick(name, en, es, options, o) { return Object.assign({ kind: 'radio', name: name, label: [en, es], options: options }, o); }
   function many(name, en, es, options, o) { return pick(name, en, es, options, Object.assign({ kind: 'checks' }, o)); }
+  function drop(name, en, es, options, o) { return pick(name, en, es, options, Object.assign({ kind: 'select' }, o)); }
   function yn(name, en, es, o) { return pick(name, en, es, YESNO, o); }
   function row() { return { kind: 'row', items: [].slice.call(arguments) }; }
   function h(en, es) { return { kind: 'h3', text: [en, es] }; }
@@ -74,7 +75,16 @@
       row(f('city', 'City', 'Ciudad', req({ auto: 'address-level2' })), f('state', 'State', 'Estado', req({ auto: 'address-level1' })),
         f('zip', 'ZIP', 'Código postal', req({ auto: 'postal-code', mode: 'numeric' }))),
       row(f('phone', 'Phone', 'Teléfono', req({ type: 'tel', auto: 'tel' })), f('email', 'Email', 'Correo electrónico', { type: 'email', auto: 'email' })),
-      row(f('date_available', 'Date Available', 'Fecha disponible', req({ type: 'date' })), f('position', 'Position Applied For', 'Puesto que solicita', REQ)),
+      row(f('date_available', 'Date Available', 'Fecha disponible', req({ type: 'date' })), drop('position', 'Position Applied For', 'Puesto que solicita', [
+        ['Warehouse Associate', 'Asociado de almacén'],
+        ['Forklift Operator', 'Montacarguista'],
+        ['General Labor', 'Mano de obra general'],
+        ['Manufacturing / Production', 'Manufactura / Producción'],
+        ['Office / Admin', 'Oficina / Administración'],
+        ['Construction Support', 'Apoyo en construcción'],
+        ['Other', 'Otro']
+      ], REQ)),
+      f('position_other', 'Other position (please specify)', 'Otro puesto (especifique)', { showIf: ['position', 'Other'], required: true }),
       f('ssn', 'Social Security No.', 'Número de Seguro Social', req({ mode: 'numeric', pattern: SSN, hint: ['9 digits, e.g. 123-45-6789', '9 dígitos, p. ej. 123-45-6789'] })),
       h('Work Authorization', 'Autorización de trabajo'),
       yn('us_citizen', 'Are you a citizen of the United States?', '¿Es ciudadano(a) de los Estados Unidos?', REQ),
@@ -170,6 +180,7 @@
     title: ['Employment / Onboarding Forms', 'Formularios de empleo e incorporación'],
     intro: ['Use this packet for new-hire onboarding. Fill in all required fields (*) and sign where indicated. Your answers are not saved until you submit, so please finish in one sitting.',
       'Use este paquete para su incorporación como nuevo empleado. Complete todos los campos obligatorios (*) y firme donde se indica. Sus respuestas no se guardan hasta que las envíe, así que termine en una sola sesión.'],
+    selectOne: ['Select one', 'Seleccione una opción'],
     signLabel: ['Signature (type your full legal name)', 'Firma (escriba su nombre legal completo)'],
     signAgree: ['I agree that typing my name above is my electronic signature.', 'Acepto que escribir mi nombre arriba es mi firma electrónica.'],
     date: ['Date', 'Fecha'],
@@ -226,6 +237,13 @@
         var c = check(opts, item.kind === 'radio' ? 'radio' : 'checkbox', item.name, o[0], [o[2] || o[0], o[1]], item.kind === 'radio' && item.required);
         if (o[0] === item.initial) c.checked = true;
       });
+    } else if (item.kind === 'select') {
+      box = el('label', 'ob-field', parent);
+      label(box, item);
+      var sel = el('select', '', box);
+      sel.name = item.name; sel.required = !!item.required;
+      say(el('option', '', sel), UI.selectOne).value = '';
+      item.options.forEach(function (o) { say(el('option', '', sel), [o[2] || o[0], o[1]]).value = o[0]; });
     } else if (item.kind === 'sign') {
       box = el('div', 'ob-sign', parent);
       render(f(item.name, UI.signLabel[0], UI.signLabel[1], REQ), box);
@@ -270,9 +288,9 @@
   // Hidden questions are disabled, so they are neither required nor sent
   function applyConditions() {
     conditions.forEach(function (c) {
-      var on = !!form.querySelector('[name="' + c[1] + '"][value="' + c[2] + '"]:checked');
+      var on = new FormData(form).getAll(c[1]).indexOf(c[2]) !== -1;
       c[0].hidden = !on;
-      c[0].querySelectorAll('input,textarea').forEach(function (i) { i.disabled = !on; });
+      c[0].querySelectorAll('input,select,textarea').forEach(function (i) { i.disabled = !on; });
     });
   }
 

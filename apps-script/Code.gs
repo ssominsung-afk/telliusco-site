@@ -18,6 +18,7 @@ var ONBOARDING_FIELDS = [
   ['phone', 'Phone'],
   ['email', 'Email'],
   ['position', 'Position Applied For'],
+  ['position_other', 'Position (Other)'],
   ['date_available', 'Date Available'],
   ['address', 'Address'],
   ['city', 'City'],
@@ -220,7 +221,7 @@ function saveOnboarding(p) {
     // Personal answers stay in the sheet; the email only says who submitted
     MailApp.sendEmail(NOTIFY_EMAIL, 'New Onboarding Packet: ' + fullName.slice(0, 100).replace(/[\r\n]+/g, ' '),
       'A new-hire packet was submitted at telliusco.com/onboarding.\n\n'
-      + 'Name: ' + fullName + '\nPhone: ' + p.phone + '\nPosition: ' + (p.position || '')
+      + 'Name: ' + fullName + '\nPhone: ' + p.phone + '\nPosition: ' + (p.position_other || p.position || '')
       + '\n\nOpen the sheet: ' + fileUrl);
   } catch (mailErr) {
     console.error('Onboarding packet saved but notification email failed: ' + mailErr);
