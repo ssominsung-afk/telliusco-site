@@ -210,7 +210,7 @@
       ], { stack: true })
     ] },
     { hire: true, tax: true, only: EMPLOYEE, title: ['Social Security', 'Seguro Social'], items: [ssn()] },
-    { hire: true, only: EMPLOYEE, title: ['Drug Screen Release Form', 'Autorización para pruebas de drogas'], items: [
+    { hire: true, title: ['Drug Screen Release Form', 'Autorización para pruebas de drogas'], items: [
       p('The possession of alcohol, unauthorized or illegal drugs, or the misuse of drugs or alcohol on company premises or while on company business is prohibited and may constitute grounds for termination. Any employee who reports to work unfit to work or under the influence of drugs or alcohol may be subject to termination. Reasonable searches may be conducted, and cooperation is a condition of employment. Telliusco may perform random or for-cause drug/alcohol screenings. Positive results or refusal to test may result in termination.',
         'La posesión de alcohol, de drogas ilegales o no autorizadas, o el uso indebido de drogas o alcohol en las instalaciones de la empresa o durante actividades de la empresa está prohibido y puede ser motivo de terminación. Todo empleado que se presente a trabajar no apto para trabajar o bajo la influencia de drogas o alcohol puede ser despedido. Se pueden realizar registros razonables, y la cooperación es una condición de empleo. Telliusco puede realizar pruebas de drogas o alcohol al azar o por causa justificada. Los resultados positivos o la negativa a hacerse la prueba pueden resultar en la terminación del empleo.'),
       many('drug_screen_types', 'I understand I may be subject to drug/alcohol screening for:', 'Entiendo que puedo estar sujeto(a) a pruebas de drogas/alcohol por:', [
@@ -219,7 +219,7 @@
       ]),
       sign('sign_drug_screen')
     ] },
-    { hire: true, only: EMPLOYEE, title: ['Company Policy Agreement', 'Acuerdo de políticas de la empresa'], items: [
+    { hire: true, title: ['Company Policy Agreement', 'Acuerdo de políticas de la empresa'], items: [
       h('Cell Phones', 'Teléfonos celulares'),
       p('No cell phones during working hours. If it is an emergency, go to the break area and take care of your business.',
         'No se permite el uso de teléfonos celulares durante las horas de trabajo. Si es una emergencia, vaya al área de descanso para atenderla.'),
@@ -270,11 +270,18 @@
       p('Finish your part no later than your first day of work. You choose which acceptable documents to use, and HR will examine them within 3 business days of your first day.',
         'Termine su parte a más tardar su primer día de trabajo. Usted elige qué documentos aceptables usar, y Recursos Humanos los examinará dentro de los 3 días hábiles posteriores a su primer día.')
     ] },
-    { hire: true, title: ['Photos of Your I-9 Documents', 'Fotos de sus documentos para el I-9'], only: EMPLOYEE, items: [
-      p('You choose which documents to show: either one from List A (such as a U.S. passport or Permanent Resident Card), or one from List B (such as a driver’s license) plus one from List C (such as a Social Security card). HR cannot ask for a specific one.',
-        'Usted elige qué documentos mostrar: uno de la Lista A (como un pasaporte de los EE. UU. o una tarjeta de residente permanente), o uno de la Lista B (como una licencia de conducir) más uno de la Lista C (como una tarjeta de Seguro Social). Recursos Humanos no puede pedirle uno en particular.'),
-      links(['https://www.uscis.gov/i-9-central/form-i-9-acceptable-documents', 'All acceptable documents (USCIS)', 'Todos los documentos aceptables (USCIS)']),
-      p('Bring the originals too. HR must see them in person; a photo does not replace them.', 'Traiga también los originales. Recursos Humanos debe verlos en persona; la foto no los reemplaza.')
+    { hire: true, title: ['Photos of Your ID Documents', 'Fotos de sus documentos de identidad'], items: [
+      group({ showIf: ['hire_type', EMPLOYEE], plain: true }, [
+        p('You choose which documents to show: either one from List A (such as a U.S. passport or Permanent Resident Card), or one from List B (such as a driver’s license) plus one from List C (such as a Social Security card). HR cannot ask for a specific one.',
+          'Usted elige qué documentos mostrar: uno de la Lista A (como un pasaporte de los EE. UU. o una tarjeta de residente permanente), o uno de la Lista B (como una licencia de conducir) más uno de la Lista C (como una tarjeta de Seguro Social). Recursos Humanos no puede pedirle uno en particular.'),
+        links(['https://www.uscis.gov/i-9-central/form-i-9-acceptable-documents', 'All acceptable documents (USCIS)', 'Todos los documentos aceptables (USCIS)']),
+        p('Bring the originals too. HR must see them in person; a photo does not replace them.', 'Traiga también los originales. Recursos Humanos debe verlos en persona; la foto no los reemplaza.')
+      ]),
+      // Contractors have no I-9: these photos only show who the person is
+      group({ showIf: ['hire_type', CONTRACTOR], plain: true }, [
+        p('Take a photo of an ID that shows who you are. You can add a second document. These photos are for identification only, not for a Form I-9.',
+          'Tome una foto de una identificación que muestre quién es usted. Puede agregar un segundo documento. Estas fotos son solo para identificarlo(a), no para un Formulario I-9.')
+      ])
     ].concat(documentPhotos(1), documentPhotos(2)) },
     { hire: true, title: ['State Tax Withholding', 'Retención de impuestos estatales'], tax: true, only: EMPLOYEE, items: [
       pick('work_state', 'Which state will you work in?', '¿En qué estado va a trabajar?', [['Georgia', 'Georgia'], ['Alabama', 'Alabama'], ['Other', 'Otro']], REQ),

@@ -317,7 +317,7 @@ function saveOnboarding(p) {
   var contractor = p.hire_type === '1099 contractor';
   if (needed && type !== 'Application only') {
     needed = needed.concat(contractor ? (p.us_person === 'No' ? [] : ['sign_w9']) : ['ssn', 'sign_w4']);
-    if (type !== 'Tax forms only') needed.push(contractor ? 'sign_contract' : 'sign_policy');
+    if (type !== 'Tax forms only') needed = needed.concat('sign_policy', contractor ? 'sign_contract' : []);
   }
   if (!needed || ['first_name', 'last_name', 'phone'].concat(needed).some(function (k) { return !p[k]; })) throw new Error('Missing required onboarding fields');
   var fullName = [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(' ');
