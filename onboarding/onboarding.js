@@ -12,12 +12,16 @@
   var YEARS = [];
   for (var y = new Date().getFullYear(); y >= 1950; y--) YEARS.push([String(y), String(y)]);
 
+  var MONTHS = [['Jan', 'Ene'], ['Feb', 'Feb'], ['Mar', 'Mar'], ['Apr', 'Abr'], ['May', 'May'], ['Jun', 'Jun'],
+    ['Jul', 'Jul'], ['Aug', 'Ago'], ['Sep', 'Sep'], ['Oct', 'Oct'], ['Nov', 'Nov'], ['Dec', 'Dic']];
+
   // Builders. Text is always [English, Spanish]; saved option values are always English.
   function f(name, en, es, o) { return Object.assign({ kind: 'input', type: 'text', name: name, label: [en, es] }, o); }
   function area(name, en, es, o) { return f(name, en, es, Object.assign({ kind: 'area' }, o)); }
   function pick(name, en, es, options, o) { return Object.assign({ kind: 'radio', name: name, label: [en, es], options: options }, o); }
   function many(name, en, es, options, o) { return pick(name, en, es, options, Object.assign({ kind: 'checks' }, o)); }
   function drop(name, en, es, options, o) { return pick(name, en, es, options, Object.assign({ kind: 'select' }, o)); }
+  function monthYear(name, en, es, years) { return { kind: 'monthyear', name: name, label: [en, es], years: years }; }
   function yn(name, en, es, o) { return pick(name, en, es, YESNO, o); }
   function row() { return { kind: 'row', items: [].slice.call(arguments) }; }
   function h(en, es) { return { kind: 'h3', text: [en, es] }; }
@@ -42,8 +46,8 @@
       row(f(k + 'address', 'Address', 'Dirección'), f(k + 'supervisor', 'Supervisor', 'Supervisor')),
       f(k + 'title', 'Job Title', 'Puesto'),
       area(k + 'duties', 'Responsibilities', 'Responsabilidades'),
-      row(f(k + 'from', 'From', 'Desde'), f(k + 'to', 'To', 'Hasta'),
-        f(k + 'start_pay', 'Starting Salary', 'Salario inicial'), f(k + 'end_pay', 'Ending Salary', 'Salario final')),
+      row(monthYear(k + 'from', 'From', 'Desde', YEARS), monthYear(k + 'to', 'To', 'Hasta', [['Present', 'Actualidad']].concat(YEARS))),
+      row(f(k + 'start_pay', 'Starting Salary', 'Salario inicial'), f(k + 'end_pay', 'Ending Salary', 'Salario final')),
       yn(k + 'may_contact', 'May we contact your supervisor for a reference?', '¿Podemos comunicarnos con su supervisor para pedir una referencia?'),
       f(k + 'reason_left', 'Reason for Leaving', 'Motivo de salida')
     ];
@@ -192,6 +196,8 @@
     intro: ['Use this packet for new-hire onboarding. Fill in all required fields (*) and sign where indicated. Your answers are not saved until you submit, so please finish in one sitting.',
       'Use este paquete para su incorporación como nuevo empleado. Complete todos los campos obligatorios (*) y firme donde se indica. Sus respuestas no se guardan hasta que las envíe, así que termine en una sola sesión.'],
     selectOne: ['Select one', 'Seleccione una opción'],
+    month: ['Month', 'Mes'],
+    year: ['Year', 'Año'],
     signLabel: ['Signature (type your full legal name)', 'Firma (escriba su nombre legal completo)'],
     signAgree: ['I agree that typing my name above is my electronic signature.', 'Acepto que escribir mi nombre arriba es mi firma electrónica.'],
     date: ['Date', 'Fecha'],
@@ -229,6 +235,14 @@
     return i;
   }
 
+  function select(parent, item, placeholder, options) {
+    var s = el('select', '', parent);
+    s.name = item.name; s.required = !!item.required;
+    if (item.kind === 'monthyear') s.setAttribute('aria-label', placeholder.join(' / '));
+    say(el('option', '', s), placeholder).value = '';
+    options.forEach(function (o) { say(el('option', '', s), [o[2] || o[0], o[1]]).value = o[0]; });
+  }
+
   function render(item, parent) {
     var box;
     if (item.kind === 'row' || item.kind === 'group') {
@@ -251,10 +265,14 @@
     } else if (item.kind === 'select') {
       box = el('label', 'ob-field', parent);
       label(box, item);
-      var sel = el('select', '', box);
-      sel.name = item.name; sel.required = !!item.required;
-      say(el('option', '', sel), UI.selectOne).value = '';
-      item.options.forEach(function (o) { say(el('option', '', sel), [o[2] || o[0], o[1]]).value = o[0]; });
+      select(box, item, UI.selectOne, item.options);
+    } else if (item.kind === 'monthyear') {
+      // Both selects share one name, so the sheet gets one value such as "Mar 2024"
+      box = el('fieldset', 'ob-group', parent);
+      label(box, item, 'legend');
+      var pair = el('div', 'ob-pair', box);
+      select(pair, item, UI.month, MONTHS);
+      select(pair, item, UI.year, item.years);
     } else if (item.kind === 'sign') {
       box = el('div', 'ob-sign', parent);
       render(f(item.name, UI.signLabel[0], UI.signLabel[1], REQ), box);
@@ -340,8 +358,9 @@
     }
     var data = new FormData();
     new FormData(form).forEach(function (value, name) {
-      if (data.has(name)) data.set(name, data.get(name) + ', ' + value);
-      else data.append(name, value);
+      if (!value) return;
+      var sep = form.querySelector('select[name="' + name + '"]') ? ' ' : ', ';
+      data.set(name, data.has(name) ? data.get(name) + sep + value : value);
     });
     data.append('form_type', 'onboarding');
     data.append('form_version', FORM_VERSION);

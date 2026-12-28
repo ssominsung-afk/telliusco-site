@@ -28,3 +28,4 @@
 .ob-submit:disabled { opacity: 0.6; cursor: default; }
 #ob-done { margin-top: 2rem; padding: 1.6rem; background: var(--green); color: var(--cream); font-size: 1.15rem; }
 .ob-main [hidden] { display: none; }
+.ob-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
