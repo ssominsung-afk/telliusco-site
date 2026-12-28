@@ -15,6 +15,11 @@
   var MONTHS = [['Jan', 'Ene'], ['Feb', 'Feb'], ['Mar', 'Mar'], ['Apr', 'Abr'], ['May', 'May'], ['Jun', 'Jun'],
     ['Jul', 'Jul'], ['Aug', 'Ago'], ['Sep', 'Sep'], ['Oct', 'Oct'], ['Nov', 'Nov'], ['Dec', 'Dic']];
 
+  var FAMILY_RELATIONS = [['Spouse', 'Esposo(a)'], ['Partner', 'Pareja'], ['Parent', 'Padre/Madre'], ['Child', 'Hijo(a)'],
+    ['Brother/Sister', 'Hermano(a)'], ['Other Relative', 'Otro familiar'], ['Friend', 'Amigo(a)'], ['Other', 'Otro']];
+  var REFERENCE_RELATIONS = [['Supervisor/Manager', 'Supervisor(a)/Gerente'], ['Coworker', 'Compañero(a) de trabajo'], ['Employer', 'Empleador(a)'],
+    ['Client', 'Cliente'], ['Teacher/Trainer', 'Maestro(a)/Instructor(a)'], ['Other', 'Otro']];
+
   // Builders. Text is always [English, Spanish]; saved option values are always English.
   function f(name, en, es, o) { return Object.assign({ kind: 'input', type: 'text', name: name, label: [en, es] }, o); }
   function area(name, en, es, o) { return f(name, en, es, Object.assign({ kind: 'area' }, o)); }
@@ -58,7 +63,7 @@
       h('Reference #' + n, 'Referencia n.º ' + n),
       row(f(k + 'name', 'Name', 'Nombre'), f(k + 'company', 'Company/Title', 'Empresa/Puesto')),
       row(f(k + 'email', 'Email', 'Correo electrónico', { type: 'email' }), f(k + 'phone', 'Phone', 'Teléfono', { type: 'tel' }),
-        f(k + 'relationship', 'Relationship', 'Relación'))
+        drop(k + 'relationship', 'Relationship', 'Relación', REFERENCE_RELATIONS))
     ];
   }
 
@@ -149,7 +154,7 @@
     ] },
     { title: ['Emergency Contact Information', 'Contacto de emergencia'], items: [
       f('date_of_birth', 'Your Date of Birth', 'Su fecha de nacimiento', req({ type: 'date', auto: 'bday' })),
-      row(f('emergency_name', 'Emergency Contact Name', 'Nombre del contacto de emergencia', REQ), f('emergency_relationship', 'Relationship', 'Relación', REQ)),
+      row(f('emergency_name', 'Emergency Contact Name', 'Nombre del contacto de emergencia', REQ), drop('emergency_relationship', 'Relationship', 'Relación', FAMILY_RELATIONS, REQ)),
       row(f('emergency_phone', 'Primary Phone', 'Teléfono principal', req({ type: 'tel' })), f('emergency_phone_alt', 'Alternate Phone', 'Teléfono alternativo', { type: 'tel' }))
     ] },
     { title: ['Direct Deposit Authorization', 'Autorización de depósito directo'], items: [
