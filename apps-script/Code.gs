@@ -148,13 +148,16 @@ var ONBOARDING_FIELDS = [
   ['w4_extra', 'W-4 4(c) Extra Withholding'],
   ['w4_exempt', 'W-4 Exempt'],
   ['sign_w4', 'Signature: W-4'],
+  ['submission_type', 'Submission Type'],
   ['lang', 'Language'],
   ['form_version', 'Form Version'],
   ['user_agent', 'Browser']
 ];
 // Filled by the script, after the fields above
-var ONBOARDING_FILE_COLUMNS = ['W-4 PDF', 'State Form PDF', 'State Must Review'];
+var ONBOARDING_FILE_COLUMNS = ['W-4 PDF', 'State Form PDF', 'Tax Forms Status', 'State Must Review'];
+var TAX_FORMS_CURRENT = 'CURRENT';
 var ONBOARDING_FOLDER_NAME = 'Telliusco Tax Forms (Confidential)';
+var ONBOARDING_OLD_FOLDER_NAME = 'OLD VERSIONS - DO NOT USE';
 // Left blank for HR to fill in on the sheet
 var ONBOARDING_HR_COLUMNS = ['HR: Drug Screen Witness', 'HR: Telliusco Contract Signature', 'HR: Notes'];
 
@@ -239,15 +242,17 @@ function doPost(e) {
 }
 
 function saveOnboarding(p) {
-  if (!p.first_name || !p.last_name || !p.phone || !p.sign_certification) throw new Error('Missing required onboarding fields');
+  var taxOnly = p.submission_type === 'Tax forms only';
+  if (!p.first_name || !p.last_name || !p.phone || !(taxOnly ? p.ssn && p.sign_w4 : p.sign_certification)) throw new Error('Missing required onboarding fields');
   var fullName = [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(' ');
 
-  var w4Url = p.sign_w4 ? saveTaxForm(p.w4_pdf, fullName + ' - W-4') : '';
-  var stateUrl = p.sign_ga4 ? saveTaxForm(p.state_pdf, fullName + ' - Georgia G-4')
-    : p.sign_al4 ? saveTaxForm(p.state_pdf, fullName + ' - Alabama A-4') : '';
+  // work_state is only sent when the tax forms were filled in, so not for 1099 contractors
+  var w4Url = p.work_state ? saveTaxForm(p.w4_pdf, fullName + ' - W-4') : '';
+  var stateUrl = p.work_state === 'Georgia' ? saveTaxForm(p.state_pdf, fullName + ' - Georgia G-4')
+    : p.work_state === 'Alabama' ? saveTaxForm(p.state_pdf, fullName + ' - Alabama A-4') : '';
   // The states ask employers to send these in or call: G-4 exempt or over 14 allowances, A-4 with 8 or more dependents
-  var review = p.sign_ga4 && (p.ga4_exempt_a || p.ga4_exempt_b || Number(p.ga4_total) > 14) ? 'Mail G-4 to Georgia DOR'
-    : p.sign_al4 && Number(p.al4_dependents) >= 8 ? 'Verify A-4 with Alabama DOR' : '';
+  var review = p.work_state === 'Georgia' && (p.ga4_exempt_a || p.ga4_exempt_b || Number(p.ga4_total) > 14) ? 'Mail G-4 to Georgia DOR'
+    : p.work_state === 'Alabama' && Number(p.al4_dependents) >= 8 ? 'Verify A-4 with Alabama DOR' : '';
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -255,7 +260,9 @@ function saveOnboarding(p) {
     var ss = getOrCreateOnboardingFile();
     var sheet = ss.getSheets()[0];
     var fileUrl = ss.getUrl();
-    sheet.appendRow([new Date()].concat(ONBOARDING_FIELDS.map(function (f) { return asPlainText(p[f[0]]); }), [w4Url, stateUrl, review]));
+    if (p.work_state) retireOldTaxForms(sheet, p);
+    sheet.appendRow([new Date()].concat(ONBOARDING_FIELDS.map(function (f) { return asPlainText(p[f[0]]); }),
+      [w4Url, stateUrl, p.work_state ? TAX_FORMS_CURRENT : '', review]));
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
@@ -263,10 +270,11 @@ function saveOnboarding(p) {
 
   try {
     // Personal answers stay in the sheet; the email only says who submitted
-    MailApp.sendEmail(NOTIFY_EMAIL, 'New Onboarding Packet: ' + fullName.slice(0, 100).replace(/[\r\n]+/g, ' '),
-      'A new-hire packet was submitted at telliusco.com/onboarding.\n\n'
+    MailApp.sendEmail(NOTIFY_EMAIL, (taxOnly ? 'Corrected Tax Forms: ' : 'New Onboarding Packet: ') + fullName.slice(0, 100).replace(/[\r\n]+/g, ' '),
+      (taxOnly ? 'New tax forms were submitted. The earlier ones were moved to "' + ONBOARDING_OLD_FOLDER_NAME + '".\n\n' : 'A new-hire packet was submitted at telliusco.com/onboarding.\n\n')
       + 'Name: ' + fullName + '\nPhone: ' + p.phone + '\nPosition: ' + (p.position_other || p.position || '')
-      + '\n\nOpen the sheet: ' + fileUrl);
+      + '\n\nOpen the sheet: ' + fileUrl
+      + '\n\nTo fix a mistake in the tax forms, have the employee fill in and sign only those again: https://www.telliusco.com/onboarding?forms=tax');
   } catch (mailErr) {
     console.error('Onboarding packet saved but notification email failed: ' + mailErr);
   }
@@ -292,21 +300,53 @@ function saveTaxForm(base64, name) {
   try {
     var bytes = Utilities.base64Decode(base64);
     if (Utilities.newBlob(bytes.slice(0, 5)).getDataAsString() !== '%PDF-') throw new Error('not a PDF');
-    var date = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-    var safeName = name.slice(0, 150).replace(/[\r\n\/\\]+/g, ' ') + ' - ' + date + '.pdf';
+    var date = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH.mm');
+    var safeName = name.slice(0, 150).replace(/[\r\n\/\\]+/g, ' ') + ' - signed ' + date + '.pdf';
     return getOrCreateTaxFolder().createFile(Utilities.newBlob(bytes, 'application/pdf', safeName)).getUrl();
   } catch (err) {
     return 'PDF not saved: fill in from this row (' + String(err).slice(0, 200) + ')';
   }
 }
 
+// One person, one current set: earlier PDFs are renamed and moved aside, never deleted, and their row is marked.
+// Name and phone also match, so a correction to a mistyped SSN still replaces the first version
+function retireOldTaxForms(sheet, p) {
+  var rows = sheet.getDataRange().getValues();
+  var col = {};
+  rows[0].forEach(function (title, i) { col[title] = i; });
+  var digits = function (v) { return String(v || '').replace(/\D/g, ''); };
+  var same = function (a, b) { return String(a).trim().toLowerCase() === String(b).trim().toLowerCase(); };
+  for (var r = 1; r < rows.length; r++) {
+    var row = rows[r];
+    if (row[col['Tax Forms Status']] !== TAX_FORMS_CURRENT) continue;
+    var match = digits(row[col['Social Security No.']]) === digits(p.ssn)
+      || (same(row[col['First Name']], p.first_name) && same(row[col['Last Name']], p.last_name) && digits(row[col['Phone']]) === digits(p.phone));
+    if (!match) continue;
+    var status = 'REPLACED by a newer submission';
+    try {
+      [row[col['W-4 PDF']], row[col['State Form PDF']]].forEach(function (url) {
+        var id = /\/d\/([-\w]+)/.exec(url);
+        if (!id) return;
+        var file = DriveApp.getFileById(id[1]);
+        file.setName('OLD - ' + file.getName());
+        file.moveTo(getOrCreateTaxFolder('ONBOARDING_OLD_FOLDER_ID'));
+      });
+    } catch (err) {
+      status += ' (could not move the old PDF: ' + String(err).slice(0, 200) + ')';
+    }
+    sheet.getRange(r + 1, col['Tax Forms Status'] + 1).setValue(status);
+  }
+}
+
 // Kept by id, not by name, so a folder someone else shared under the same name is never used
-function getOrCreateTaxFolder() {
+function getOrCreateTaxFolder(property) {
+  property = property || 'ONBOARDING_FOLDER_ID';
   var props = PropertiesService.getScriptProperties();
-  var id = props.getProperty('ONBOARDING_FOLDER_ID');
+  var id = props.getProperty(property);
   if (id) return DriveApp.getFolderById(id);
-  var folder = DriveApp.createFolder(ONBOARDING_FOLDER_NAME);
-  props.setProperty('ONBOARDING_FOLDER_ID', folder.getId());
+  var folder = property === 'ONBOARDING_FOLDER_ID' ? DriveApp.createFolder(ONBOARDING_FOLDER_NAME)
+    : getOrCreateTaxFolder().createFolder(ONBOARDING_OLD_FOLDER_NAME);
+  props.setProperty(property, folder.getId());
   return folder;
 }
 

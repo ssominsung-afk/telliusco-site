@@ -89,6 +89,22 @@
     ];
   }
 
+  // /onboarding?forms=tax shows only the tax forms, to correct them without repeating the whole packet
+  var TAX_ONLY = new URLSearchParams(location.search).get('forms') === 'tax';
+
+  function nameAndAddress() {
+    return [
+      row(f('first_name', 'First Name', 'Nombre', req({ auto: 'given-name' })),
+        f('middle_name', 'Middle Name (if any)', 'Segundo nombre (si tiene)', { auto: 'additional-name' }),
+        f('last_name', 'Last Name', 'Apellido(s)', req({ auto: 'family-name' }))),
+      f('address', 'Address', 'Dirección', req({ auto: 'street-address' })),
+      row(f('city', 'City', 'Ciudad', req({ auto: 'address-level2' })), drop('state', 'State', 'Estado', STATES, req({ auto: 'address-level1' })),
+        f('zip', 'ZIP', 'Código postal', req({ auto: 'postal-code', mode: 'numeric' })))
+    ];
+  }
+  function phone() { return f('phone', 'Phone', 'Teléfono', req({ type: 'tel', auto: 'tel' })); }
+  function ssn() { return f('ssn', 'Social Security No.', 'Número de Seguro Social', req({ mode: 'numeric', pattern: SSN, hint: ['9 digits, e.g. 123-45-6789', '9 dígitos, p. ej. 123-45-6789'] })); }
+
   var SECTIONS = [
     { title: ['Welcome Checklist', 'Lista de bienvenida'], items: [
       many('documents_ready', 'Check the documents you already have ready. HR will complete the rest with you.', 'Marque los documentos que ya tiene listos. Recursos Humanos completará los demás con usted.', [
@@ -98,14 +114,8 @@
         ['Background Check Authorization', 'Autorización de verificación de antecedentes', 'Background Check Authorization Form']
       ], { stack: true })
     ] },
-    { title: ['Applicant Information', 'Información del solicitante'], items: [
-      row(f('first_name', 'First Name', 'Nombre', req({ auto: 'given-name' })),
-        f('middle_name', 'Middle Name (if any)', 'Segundo nombre (si tiene)', { auto: 'additional-name' }),
-        f('last_name', 'Last Name', 'Apellido(s)', req({ auto: 'family-name' }))),
-      f('address', 'Address', 'Dirección', req({ auto: 'street-address' })),
-      row(f('city', 'City', 'Ciudad', req({ auto: 'address-level2' })), drop('state', 'State', 'Estado', STATES, req({ auto: 'address-level1' })),
-        f('zip', 'ZIP', 'Código postal', req({ auto: 'postal-code', mode: 'numeric' }))),
-      row(f('phone', 'Phone', 'Teléfono', req({ type: 'tel', auto: 'tel' })), f('email', 'Email', 'Correo electrónico', { type: 'email', auto: 'email', hint: ['Needed to complete your I-9 online', 'Necesario para completar su I-9 en línea'] })),
+    { title: ['Applicant Information', 'Información del solicitante'], items: nameAndAddress().concat([
+      row(phone(), f('email', 'Email', 'Correo electrónico', { type: 'email', auto: 'email', hint: ['Needed to complete your I-9 online', 'Necesario para completar su I-9 en línea'] })),
       row(f('date_available', 'Date Available', 'Fecha disponible', req({ type: 'date' })), drop('position', 'Position Applied For', 'Puesto que solicita', [
         ['Picker / Packer', 'Preparación y empaque (Picker/Packer)'],
         ['Warehouse Associate', 'Trabajador(a) de almacén'],
@@ -118,13 +128,13 @@
         ['Other', 'Otro']
       ], REQ)),
       f('position_other', 'Other position (please specify)', 'Otro puesto (especifique)', { showIf: ['position', 'Other'], required: true }),
-      f('ssn', 'Social Security No.', 'Número de Seguro Social', req({ mode: 'numeric', pattern: SSN, hint: ['9 digits, e.g. 123-45-6789', '9 dígitos, p. ej. 123-45-6789'] })),
+      ssn(),
       h('Work Authorization', 'Autorización de trabajo'),
       yn('us_citizen', 'Are you a citizen of the United States?', '¿Es ciudadano(a) de los Estados Unidos?', REQ),
       yn('work_authorized', 'If no, are you authorized to work in the U.S.?', 'Si no, ¿está autorizado(a) para trabajar en los EE. UU.?', { showIf: ['us_citizen', 'No'], required: true }),
       yn('felony', 'Have you ever been convicted of a felony?', '¿Alguna vez ha sido condenado(a) por un delito grave (felony)?', REQ),
       area('felony_explain', 'If yes, explain', 'Si respondió sí, explique', { showIf: ['felony', 'Yes'], required: true })
-    ] },
+    ]) },
     { title: ['Education', 'Educación'], items: [].concat(
       school('hs', 'High School', 'Escuela secundaria (high school)', 'Did you graduate?', '¿Se graduó?',
         drop('hs_credential', 'Diploma', 'Diploma', [
@@ -219,7 +229,7 @@
       p('Finish your part no later than your first day of work. You choose which acceptable documents to use, and HR will examine them within 3 business days of your first day.',
         'Termine su parte a más tardar su primer día de trabajo. Usted elige qué documentos aceptables usar, y Recursos Humanos los examinará dentro de los 3 días hábiles posteriores a su primer día.')
     ] },
-    { title: ['State Tax Withholding', 'Retención de impuestos estatales'], hideIf: ['is_contractor', 'Yes'], items: [
+    { title: ['State Tax Withholding', 'Retención de impuestos estatales'], tax: true, hideIf: ['is_contractor', 'Yes'], items: [
       pick('work_state', 'Which state will you work in?', '¿En qué estado va a trabajar?', [['Georgia', 'Georgia'], ['Alabama', 'Alabama'], ['Other', 'Otro']], REQ),
       p('The state where you work decides the form, not the state where you live. Ask HR if you are not sure.',
         'El formulario depende del estado donde trabaja, no del estado donde vive. Pregunte a Recursos Humanos si no está seguro(a).'),
@@ -287,7 +297,7 @@
       ])
     ] },
     // IRS Pub. 15-T: keep the W-4 wording exact, nothing hidden behind toggles, and its signature the last entry of the whole packet
-    { title: ['Form W-4 (2027), Employee’s Withholding Certificate', 'Formulario W-4 (2027), Certificado de Retenciones del Empleado'], hideIf: ['is_contractor', 'Yes'], items: [
+    { title: ['Form W-4 (2027), Employee’s Withholding Certificate', 'Formulario W-4 (2027), Certificado de Retenciones del Empleado'], tax: true, hideIf: ['is_contractor', 'Yes'], items: [
       law('Complete Form W-4 so that your employer can withhold the correct federal income tax from your pay. Your withholding is subject to review by the IRS.',
         'Complete el Formulario W-4 para que su empleador pueda retener la cantidad correcta del impuesto federal sobre los ingresos de su paga. La cantidad de la retención de impuestos está sujeta a revisión por el IRS.'),
       links(['forms/w4-2027.pdf#page=3', 'General instructions (PDF)', 'Instrucciones generales (PDF, en inglés)'],
@@ -347,6 +357,11 @@
     ] }
   ];
 
+  if (TAX_ONLY) {
+    SECTIONS = [{ title: ['Your Information', 'Su información'], items: nameAndAddress().concat([row(phone(), ssn())]) }]
+      .concat(SECTIONS.filter(function (x) { return x.tax; }));
+  }
+
   var UI = {
     title: ['Employment / Onboarding Forms', 'Formularios de empleo e incorporación'],
     intro: ['Use this packet for new-hire onboarding. Fill in all required fields (*) and sign where indicated. Your answers are not saved until you submit, so please finish in one sitting.',
@@ -365,8 +380,11 @@
       'No se pudieron guardar sus formularios. Sus respuestas siguen en esta página. Inténtelo de nuevo o llame al 678-861-4933.'],
     done: ['Thank you. Your forms were received. HR will contact you about the remaining documents. Watch your email for the I-9 link from E-Verify.',
       'Gracias. Recibimos sus formularios. Recursos Humanos se comunicará con usted sobre los documentos restantes. Esté pendiente de su correo electrónico para el enlace del I-9 de E-Verify.'],
-    copy: ['Save my copy: ', 'Guardar mi copia: '],
-    identity: ['Name, address and Social Security number on this form (from section 2):', 'Nombre, dirección y número de Seguro Social en este formulario (de la sección 2):'],
+    copy: ['Save my signed copy: ', 'Guardar mi copia firmada: '],
+    taxTitle: ['Tax Forms', 'Formularios de impuestos'],
+    taxIntro: ['Fill in and sign the tax forms again from the beginning. These replace the ones you sent before.', 'Llene y firme de nuevo los formularios de impuestos desde el principio. Estos reemplazan los que envió antes.'],
+    taxDone: ['Thank you. Your new signed tax forms were received and replace the earlier ones.', 'Gracias. Recibimos sus nuevos formularios de impuestos firmados, que reemplazan los anteriores.'],
+    identity: ['Name, address and Social Security number on this form (from what you typed above):', 'Nombre, dirección y número de Seguro Social en este formulario (de lo que escribió arriba):'],
     jurat: ['By signing this form you make the following declaration:', 'Al firmar este formulario, usted hace la siguiente declaración:']
   };
 
@@ -541,11 +559,11 @@
       ? ['Both states must be the same to claim this exemption.', 'Los dos estados deben ser iguales para reclamar esta exención.'][lang] : '');
   }
 
-  say(document.getElementById('ob-title'), UI.title);
-  say(document.getElementById('ob-intro'), UI.intro);
+  say(document.getElementById('ob-title'), TAX_ONLY ? UI.taxTitle : UI.title);
+  say(document.getElementById('ob-intro'), TAX_ONLY ? UI.taxIntro : UI.intro);
   say(button, UI.submit);
   say(error, UI.invalid);
-  say(document.getElementById('ob-done'), UI.done);
+  say(document.getElementById('ob-done'), TAX_ONLY ? UI.taxDone : UI.done);
   function setText(node, pair) {
     texts.forEach(function (t) { if (t[0] === node) t[1] = pair; });
     write(node, pair);
@@ -568,14 +586,14 @@
 
   // The sheet keeps every answer, so an old browser that cannot make the PDFs still submits; the row then says the PDF is missing
   function taxForms(data) {
-    if (!data.has('sign_w4')) return Promise.resolve([]);
+    if (!data.has('work_state')) return Promise.resolve([]);
     var d = {};
     data.forEach(function (v, k) { d[k] = v; });
     var today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit' });
     return import('/onboarding/tax-pdf.js').then(function (m) {
       var jobs = [['w4_pdf', 'W-4.pdf', m.fillW4]];
-      if (d.sign_ga4) jobs.push(['state_pdf', 'Georgia G-4.pdf', m.fillG4]);
-      if (d.sign_al4) jobs.push(['state_pdf', 'Alabama A-4.pdf', m.fillA4]);
+      if (d.work_state === 'Georgia') jobs.push(['state_pdf', 'Georgia G-4.pdf', m.fillG4]);
+      if (d.work_state === 'Alabama') jobs.push(['state_pdf', 'Alabama A-4.pdf', m.fillA4]);
       return Promise.all(jobs.map(function (j) {
         return j[2](d, today).then(function (bytes) {
           var bin = '';
@@ -605,6 +623,7 @@
     data.append('form_type', 'onboarding');
     data.append('form_version', FORM_VERSION);
     data.append('lang', lang ? 'es' : 'en');
+    data.append('submission_type', TAX_ONLY ? 'Tax forms only' : 'Full packet');
     data.append('user_agent', navigator.userAgent);
     button.disabled = true;
     setText(button, UI.sending);
