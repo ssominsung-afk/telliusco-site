@@ -9,6 +9,9 @@
 
   var YESNO = [['Yes', 'Sí'], ['No', 'No']];
 
+  var YEARS = [];
+  for (var y = new Date().getFullYear(); y >= 1950; y--) YEARS.push([String(y), String(y)]);
+
   // Builders. Text is always [English, Spanish]; saved option values are always English.
   function f(name, en, es, o) { return Object.assign({ kind: 'input', type: 'text', name: name, label: [en, es] }, o); }
   function area(name, en, es, o) { return f(name, en, es, Object.assign({ kind: 'area' }, o)); }
@@ -24,10 +27,10 @@
   var SSN = '[0-9]{3}-?[0-9]{2}-?[0-9]{4}';
   function req(o) { return Object.assign({ required: true }, o); }
 
-  function school(k, en, es, doneEn, doneEs, certEn, certEs) {
+  function school(k, en, es, doneEn, doneEs, credential) {
     return [
       row(f(k + '_name', en, es), f(k + '_location', 'Location/Address', 'Ubicación/Dirección')),
-      row(f(k + '_from', 'From', 'Desde'), f(k + '_to', 'To', 'Hasta'), f(k + '_credential', certEn, certEs)),
+      row(drop(k + '_from', 'From (year)', 'Desde (año)', YEARS), drop(k + '_to', 'To (year)', 'Hasta (año)', YEARS), credential),
       yn(k + '_completed', doneEn, doneEs)
     ];
   }
@@ -95,9 +98,15 @@
       area('felony_explain', 'If yes, explain', 'Si respondió sí, explique', { showIf: ['felony', 'Yes'], required: true })
     ] },
     { title: ['Education', 'Educación'], items: [].concat(
-      school('hs', 'High School', 'Escuela secundaria (high school)', 'Did you graduate?', '¿Se graduó?', 'Diploma', 'Diploma'),
-      school('college', 'College/University', 'Universidad', 'Did you graduate?', '¿Se graduó?', 'Degree', 'Título'),
-      school('training', 'Other/Training', 'Otro/Capacitación', 'Completed?', '¿Lo completó?', 'Certificate', 'Certificado')
+      school('hs', 'High School', 'Escuela secundaria (high school)', 'Did you graduate?', '¿Se graduó?',
+        drop('hs_credential', 'Diploma', 'Diploma', [
+          ['High School Diploma', 'Diploma de escuela secundaria'], ['GED / Equivalent', 'GED / Equivalente'], ['None', 'Ninguno']])),
+      school('college', 'College/University', 'Universidad', 'Did you graduate?', '¿Se graduó?',
+        drop('college_credential', 'Degree', 'Título', [
+          ['Associate', 'Técnico superior (Associate)'], ['Bachelor’s', 'Licenciatura (Bachelor’s)'], ['Master’s', 'Maestría'],
+          ['Doctorate', 'Doctorado'], ['Other', 'Otro'], ['None', 'Ninguno']])),
+      school('training', 'Other/Training', 'Otro/Capacitación', 'Completed?', '¿Lo completó?',
+        f('training_credential', 'Certificate', 'Certificado'))
     ) },
     { title: ['Previous Employment', 'Empleos anteriores'], items: employer(1).concat(employer(2)) },
     { title: ['References (Professional Only)', 'Referencias (solo profesionales)'], items: reference(1).concat(reference(2), [
